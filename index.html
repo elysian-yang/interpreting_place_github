@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CAR PARK</title>
   <link rel="stylesheet" href="style.css" />
+  <!-- 木板上的手写字（Caveat） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&display=swap" />
 
   <!-- Three.js 从 CDN 加载 -->
   <script type="importmap">
@@ -26,8 +30,44 @@
   <!-- 起始页：白底，点 start 后变黑 -->
   <div id="intro">
     <h1>CAR PARK</h1>
-    <button id="start">start</button>
+    <div class="buttons">
+      <button id="start">start</button>
+      <button id="startCam">start with camera</button>
+    </div>
     <p id="status"></p>
+    <!-- 选了摄像头：先说明一下（需要空间，随时可以关掉摄像头） -->
+    <div id="camNote" class="hidden">
+      <p>The camera version follows your head and your finger.</p>
+      <p>You will need some room to move — sit or stand about an arm's length from the screen, with space to lean left, right, closer and back.</p>
+      <p>If it feels hard to control, you can switch the camera off at any time with the button in the bottom-right corner and carry on with the mouse.</p>
+      <div class="buttons">
+        <button id="camGo">continue with camera</button>
+        <button id="camNo">use the mouse</button>
+      </div>
+    </div>
+  </div>
+  <!-- 随时关掉摄像头（只在用摄像头的时候出现） -->
+  <button id="camOff" type="button" title="Switch the camera off and use the mouse" aria-label="Switch the camera off and use the mouse">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v10H3z M14 10l6-3v10l-6-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M2 3l20 18" stroke="currentColor" stroke-width="1.6"/></svg>
+    <span>CAMERA OFF</span>
+  </button>
+
+  <!-- 右上角：模拟时间和天气（点 start 以后才出现） -->
+  <button id="simToggle" type="button">SIMULATE</button>
+  <div id="sim" class="hidden">
+    <div class="row">
+      <span class="label">TIME</span>
+      <input id="simTime" type="range" min="0" max="1439" step="1" aria-label="time of day" />
+      <span id="simClock">12:00</span>
+      <button id="simPlay" type="button" aria-label="play a whole day">&#9654;</button>
+    </div>
+    <div class="row">
+      <span class="label">WEATHER</span>
+      <button type="button" data-w="sunny">SUNNY</button>
+      <button type="button" data-w="cloudy">CLOUDY</button>
+      <button type="button" data-w="humid">HUMID</button>
+      <button type="button" data-w="rain">RAIN</button>
+    </div>
   </div>
 
   <!-- 调试面板：按 D 开关，按 C 重新校准中心 -->

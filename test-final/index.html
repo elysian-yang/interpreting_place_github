@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Into the Building</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Three.js 0.160（和主页面同一个版本） -->
+  <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <div id="stage"></div>
+
+  <!-- ① 大大的入口 -->
+  <section id="door" class="panel shown">
+    <button id="enter" class="big">ENTER THE BUILDING</button>
+    <p class="small">A test — the passage below is shaped by your voice</p>
+  </section>
+
+  <!-- ② 说出你的名字 -->
+  <section id="speak" class="panel">
+    <p class="title">SAY YOUR NAME</p>
+    <canvas id="meter" width="420" height="80" aria-label="Voice level"></canvas>
+    <div class="row">
+      <button id="record">HOLD TO SPEAK</button>
+    </div>
+    <p class="small">No microphone? Type a name instead</p>
+    <div class="row">
+      <input id="typed" type="text" placeholder="YOUR NAME" maxlength="40" />
+      <button id="useTyped">USE THIS</button>
+    </div>
+    <p id="status" class="small"></p>
+  </section>
+
+  <!-- ③ 生成以后：读数 + 按钮 -->
+  <aside id="readout" class="hidden"></aside>
+  <nav id="controls" class="hidden">
+    <button id="listen">LISTEN</button>
+    <button id="view">OUTSIDE</button>
+    <button id="again">AGAIN</button>
+  </nav>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

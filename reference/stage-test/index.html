@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Car Park Stage Test</title>
+<style>
+/* VOICE: quiet working tool, the drawing is the star
+   IDEA: a theatre stage — flat painted cards standing at depth
+   PICTURE: the full-bleed 2.5D street scene
+   COLOUR and TYPE: drawing's own black / white / teal, Inter
+   LAYOUT: canvas fills the screen, one slim panel on the right */
+:root{color-scheme:dark;--bg:#0d0f12;--ink:#e9ecef;--dim:#8a929b;--teal:#33c6bc;--line:#262a30}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+#view{position:fixed;inset:0}
+#panel{position:fixed;top:12px;right:12px;bottom:12px;width:280px;background:rgba(13,15,18,.9);border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;backdrop-filter:blur(6px)}
+#panel.hide{display:none}
+h1{font-size:16px;margin:0 0 4px}
+p.hint{color:var(--dim);font-size:13px;margin:0 0 12px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+button{font:inherit;font-size:13px;color:var(--ink);background:#1b1f25;border:1px solid var(--line);border-radius:6px;padding:8px 10px;cursor:pointer;min-height:36px}
+button.on{background:var(--teal);color:#0b1513;border-color:var(--teal)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.layer{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:6px 0;border-top:1px solid var(--line)}
+.layer label{font-size:13px}
+.layer .m{font-size:11px;color:var(--teal);margin-left:4px}
+.layer output{font-variant-numeric:tabular-nums;color:var(--dim);font-size:12px;text-align:right}
+.layer input{grid-column:1/-1;width:100%;accent-color:var(--teal)}
+#toggle{position:fixed;right:12px;bottom:12px;display:none}
+@media(max-width:600px){#panel{top:auto;left:8px;right:8px;width:auto;height:45%}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="view"></div>
+<aside id="panel">
+  <h1>Stage test — 2.5D layers</h1>
+  <p class="hint">Move the mouse to sway, scroll to step in. Click the bus, the Mini or the person (or the buttons) to play their move. Sliders set each card's distance (m).</p>
+  <div class="row">
+    <button id="pBus">Bus drives past</button>
+    <button id="pMini">Mini goes down</button>
+    <button id="pPerson">Person walks off</button>
+    <button id="pReset">Reset scene</button>
+  </div>
+  <div class="row">
+    <button id="bViewer" class="on">Viewer</button>
+    <button id="bStage">Stage view</button>
+    <button id="bNight">Night</button>
+    
+  </div>
+  <div class="row">
+    <button id="bReset">Reset depths</button>
+    <button id="bCopy">Copy depths</button>
+    <button id="bHide">Hide panel</button>
+  </div>
+  <div id="layers"></div>
+</aside>
+<button id="toggle">Show panel</button>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+{
+// ---------- scene constants ----------
+const IMG_W = 2171, IMG_H = 964;
+const FOV = 45, EYE = 1.6, HORIZON_ROW = 300;   // horizon line in the drawing (pixel row)
+const FAR = 30, CURVE = 8;                       // floor runs FAR m, then bends up into a back wall
+const WALL = FAR + CURVE;
+
+// layers: bbox from the drawings; depth = where the bottom touches the floor (auto), unless fixed
+const LAYERS = [
+  { id:'trees',   name:'Trees',            cx:230,  y1:409 },
+  { id:'tower',   name:'Tall building',    cx:1380, y1:312, wall:true },
+  { id:'houses',  name:'Houses (windows)', cx:925,  y1:384 },
+  { id:'signsL',  name:'Signs left',       cx:470,  y1:398 },
+  { id:'signsR',  name:'Bus stop + board', cx:1600, y1:298, wall:true },
+  { id:'lamps',   name:'Lamps',            cx:1110, y1:443 },
+  { id:'carpark', name:'Car park',         fixed:7 },
+  { id:'parked',  name:'Parked car',       cx:160,  y1:674 },
+  { id:'planter', name:'Planter',          cx:1400, y1:719 },
+];
+
+// ---------- renderer / cameras ----------
+const host = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+
+// start camera = the exact viewpoint the drawing was made from
+const pitch = Math.atan((1 - 2*HORIZON_ROW/IMG_H) * Math.tan(THREE.MathUtils.degToRad(FOV/2)));
+const startCam = new THREE.PerspectiveCamera(FOV, IMG_W/IMG_H, 0.1, 500);
+startCam.position.set(0, EYE, 0);
+startCam.rotation.x = -pitch;
+startCam.updateMatrixWorld(); startCam.updateProjectionMatrix();
+const startVP = new THREE.Matrix4().multiplyMatrices(startCam.projectionMatrix, startCam.matrixWorldInverse);
+
+const cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 500);
+const orbit = new OrbitControls(cam, renderer.domElement);
+orbit.enabled = false;
+
+// ---------- one shader for everything: project the drawing from the start camera ----------
+const shared = { night:{value:0}, tint:{value:0}, vp:{value:startVP} };
+function makeMat(tex, isFloor){
+  return new THREE.ShaderMaterial({
+    uniforms:{ map:{value:tex}, isFloor:{value:isFloor?1:0}, ...shared },
+    side: THREE.DoubleSide,
+    vertexShader:`varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader:`
+      uniform sampler2D map; uniform mat4 vp; uniform float night, tint, isFloor; varying vec3 vW;
+      vec3 paper(){ return mix(vec3(1.), vec3(0.), night); }
+      void main(){
+        vec4 c = vp*vec4(vW,1.);
+        vec2 uv = c.xy/c.w*.5+.5;
+        bool out_ = c.w<=0. || uv.x<0. || uv.x>1. || uv.y<0. || uv.y>1.;
+        vec4 t = out_ ? vec4(0.) : texture2D(map, uv);
+        if(t.a < .5){ if(isFloor>.5){ gl_FragColor=vec4(paper(),1.); return; } discard; }
+        vec3 col = t.rgb;
+        float sat = max(col.r,max(col.g,col.b)) - min(col.r,min(col.g,col.b));
+        bool ground = col.b>.5 && col.r<.15 && col.g<.35;            // blue ground marker
+        if(ground){ col = tint>.5 ? mix(vec3(.93,.95,1.), vec3(.07,.10,.17), night) : paper(); }
+        else if(sat < .2 && night>.5) col = 1.-col;                   // white lines on black
+        gl_FragColor = vec4(col,1.);
+      }`
+  });
+}
+
+// ---------- floor: flat ground that bends up into a back wall ----------
+function floorGeometry(){
+  const prof = [];                                   // (z, y) profile
+  for(let z=3; z>-FAR; z-=1) prof.push([z,0]);
+  for(let i=0;i<=16;i++){ const a=i/16*Math.PI/2; prof.push([-FAR-Math.sin(a)*CURVE, CURVE-Math.cos(a)*CURVE]); }
+  for(let y=CURVE+2; y<=90; y+=4) prof.push([-WALL, y]);
+  const xs = 40, X = 160, pos=[], idx=[];
+  prof.forEach(([z,y])=>{ for(let i=0;i<=xs;i++) pos.push(-X+2*X*i/xs, y, z); });
+  for(let j=0;j<prof.length-1;j++) for(let i=0;i<xs;i++){
+    const a=j*(xs+1)+i, b=a+xs+1; idx.push(a,b,a+1, b,b+1,a+1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx);
+  return g;
+}
+
+// depth from where a pixel row meets the floor
+const ray = new THREE.Raycaster(), floorPlane = new THREE.Plane(new THREE.Vector3(0,1,0),0);
+function contactDepth(cx, row){
+  ray.setFromCamera(new THREE.Vector2(cx/IMG_W*2-1, 1-row/IMG_H*2), startCam);
+  const p = new THREE.Vector3();
+  if(!ray.ray.intersectPlane(floorPlane, p)) return WALL-1;
+  return Math.min(-p.z, WALL-1);
+}
+
+// ---------- load ----------
+const loader = new THREE.TextureLoader();
+const load = id => new Promise(r => loader.load(`layers/${id}.png`, t => { t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearFilter; r(t); }));
+const cards = {};
+
+const floorTex = await load('floor');
+scene.add(new THREE.Mesh(floorGeometry(), makeMat(floorTex, true)));
+
+for(const L of LAYERS){
+  L.auto = L.fixed ?? (L.wall ? WALL-1 : contactDepth(L.cx, L.y1));
+  L.d = L.auto;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1,1), makeMat(await load(L.id), false));
+  scene.add(mesh); cards[L.id] = mesh; placeCard(L);
+}
+function placeCard(L){
+  // a standing card at distance d, big enough to hold the whole drawing projected onto it
+  const m = cards[L.id], d = L.d;
+  const w = 2*d*Math.tan(THREE.MathUtils.degToRad(FOV/2))*IMG_W/IMG_H*1.4 + 6;
+  const h = d*1.2 + 12;
+  m.scale.set(w, h, 1);
+  m.position.set(0, h/2 - 2, -d);
+}
+
+
+// ---------- moving objects: cut-out sprites that travel along a path ----------
+// keyframe: x,y = centre in drawing pixels, d = distance (m), s = extra scale, r = tilt (deg), a = opacity
+const SPRITES = {
+  bus: { w:310, h:234, bob:1.5, dur:5, keys:[
+    {x:757, y:310, d:15, s:1,   r:0},
+    {x:1080,y:330, d:15.5,s:.95,r:-2},     // passes behind the lamps
+    {x:1380,y:330, d:16, s:.85, r:-8},     // behind the tree and planter
+    {x:1560,y:215, d:18, s:.65, r:-22},    // turns up the road
+    {x:1700,y:120, d:20, s:.45, r:-28, a:0}]},
+  mini:{ w:370, h:260, bob:1, dur:4.5, sinkFrom:3, keys:[
+    {x:1752,y:438, d:6.9, s:1,  r:0},
+    {x:1800,y:330, d:9,  s:.75, r:3},      // up the ramp
+    {x:1880,y:200, d:12, s:.52, r:6},
+    {x:1950,y:125, d:14, s:.4,  r:8},      // at the entrance
+    {x:1950,y:190, d:14, s:.4,  r:8}]},    // sinks below the entrance line
+  person:{ w:179, h:572, bob:5, walk:true, dur:3.5, keys:[
+    {x:421, y:660, d:2.6, s:1,   r:0},
+    {x:300, y:690, d:2.3, s:1.02,r:-2},
+    {x:60,  y:740, d:1.9, s:1.05,r:-3},
+    {x:-260,y:800, d:1.6, s:1.1, r:-4}]},
+};
+const fwd = new THREE.Vector3(); startCam.getWorldDirection(fwd);
+function spriteMat(tex){
+  return new THREE.ShaderMaterial({
+    uniforms:{ map:{value:tex}, alpha:{value:1}, clipOn:{value:0}, clipY:{value:0}, night:shared.night },
+    transparent:true, side:THREE.DoubleSide,
+    vertexShader:`varying vec2 vUv; varying vec3 vW; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader:`uniform sampler2D map; uniform float alpha, clipOn, clipY, night; varying vec2 vUv; varying vec3 vW;
+      void main(){
+        if(clipOn>.5 && vW.y<clipY) discard;
+        vec4 t=texture2D(map,vUv); if(t.a<.5) discard;
+        vec3 c=t.rgb; float sat=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+        if(sat<.2 && night>.5) c=1.-c;
+        gl_FragColor=vec4(c,alpha);
+      }`
+  });
+}
+// put a sprite where pixel (x,y) sits at distance d, seen from the start camera
+const tmp = new THREE.Vector3(), rq = new THREE.Quaternion(), zAxis = new THREE.Vector3(0,0,1);
+function pose(mesh, sp, k){
+  tmp.set(k.x/IMG_W*2-1, 1-k.y/IMG_H*2, .5).unproject(startCam).sub(startCam.position).normalize();
+  const p = startCam.position.clone().addScaledVector(tmp, k.d / -tmp.z);
+  const zv = p.clone().sub(startCam.position).dot(fwd);
+  const wpp = 2*zv*Math.tan(THREE.MathUtils.degToRad(FOV/2))/IMG_H;
+  mesh.position.copy(p);
+  mesh.scale.set(sp.w*wpp*k.s, sp.h*wpp*k.s, 1);
+  mesh.quaternion.copy(startCam.quaternion).multiply(rq.setFromAxisAngle(zAxis, THREE.MathUtils.degToRad(k.r)));
+  mesh.material.uniforms.alpha.value = k.a ?? 1;
+}
+const ease = t => t*t*(3-2*t);
+function sample(sp, u){                       // u: 0..1 along the whole path
+  const n = sp.keys.length-1, f = Math.min(u*n, n-1e-6), i = Math.floor(f), t = ease(f-i);
+  const A = sp.keys[i], B = sp.keys[i+1], L = (a,b)=>a+(b-a)*t;
+  return { x:L(A.x,B.x), y:L(A.y,B.y), d:L(A.d,B.d), s:L(A.s,B.s), r:L(A.r,B.r), a:L(A.a??1,B.a??1), seg:i };
+}
+for(const [id,sp] of Object.entries(SPRITES)){
+  sp.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1,1), spriteMat(await load(id+'_s')));
+  sp.mesh.userData.id = id; scene.add(sp.mesh);
+  sp.t = 0; sp.playing = false;
+  if(sp.sinkFrom!==undefined){                 // entrance line = bottom of the car at the entrance keyframe
+    pose(sp.mesh, sp, sp.keys[sp.sinkFrom]); sp.mesh.updateMatrixWorld();
+    sp.clipY = new THREE.Vector3(0,-.5,0).applyMatrix4(sp.mesh.matrixWorld).y;
+  }
+  pose(sp.mesh, sp, sp.keys[0]);
+}
+function play(id){ const sp=SPRITES[id]; if(sp.t===0){ sp.playing=true; } }
+function resetScene(){ for(const sp of Object.values(SPRITES)){ sp.t=0; sp.playing=false; sp.mesh.visible=true; sp.mesh.material.uniforms.clipOn.value=0; pose(sp.mesh,sp,sp.keys[0]); } }
+function stepSprites(dt, time){
+  for(const sp of Object.values(SPRITES)){
+    if(sp.playing){ sp.t = Math.min(1, sp.t + dt/sp.dur); if(sp.t>=1){ sp.playing=false; if(!sp.sinkFrom) sp.mesh.visible = false; } }
+    const k = sample(sp, sp.t);
+    const moving = sp.playing ? 1 : 0;
+    k.y += Math.sin(time*(sp.walk?11:18))*sp.bob*moving*k.s;
+    pose(sp.mesh, sp, k);
+    const m = sp.mesh.material.uniforms;
+    m.clipOn.value = (sp.sinkFrom!==undefined && sp.t>0 && k.seg>=sp.sinkFrom) ? 1 : 0;
+    if(sp.sinkFrom!==undefined) m.clipY.value = sp.clipY;
+    if(sp.t>=1 && sp.sinkFrom!==undefined) sp.mesh.visible = false;
+  }
+}
+
+// stage helpers (only visible in stage view)
+const helper = new THREE.CameraHelper(startCam); helper.visible=false; scene.add(helper);
+
+// ---------- panel ----------
+const list = document.getElementById('layers');
+list.innerHTML = LAYERS.map(L => `
+  <div class="layer">
+    <label for="s-${L.id}">${L.name}${L.moving?'<span class="m">moves</span>':''}</label>
+    <output id="o-${L.id}">${L.d.toFixed(1)} m</output>
+    <input id="s-${L.id}" type="range" min="1.5" max="${WALL-1}" step="0.1" value="${L.d}">
+  </div>`).join('');
+LAYERS.forEach(L => {
+  const s = document.getElementById('s-'+L.id), o = document.getElementById('o-'+L.id);
+  s.addEventListener('input', () => { L.d = +s.value; o.textContent = L.d.toFixed(1)+' m'; placeCard(L); });
+});
+const $ = id => document.getElementById(id);
+let stage = false;
+function setMode(st){
+  stage = st; $('bStage').classList.toggle('on',st); $('bViewer').classList.toggle('on',!st);
+  orbit.enabled = st; helper.visible = st;
+  if(st){ cam.position.set(16, 9, 4); orbit.target.set(0, 2, -9); orbit.update(); }
+  else { walk = 0; }
+}
+$('bViewer').onclick = () => setMode(false);
+$('bStage').onclick = () => setMode(true);
+$('bNight').onclick = e => { shared.night.value = 1-shared.night.value; e.target.classList.toggle('on'); };
+$('bReset').onclick = () => LAYERS.forEach(L => { L.d=L.auto; $('s-'+L.id).value=L.d; $('o-'+L.id).textContent=L.d.toFixed(1)+' m'; placeCard(L); });
+$('bCopy').onclick = async e => {
+  const txt = JSON.stringify(Object.fromEntries(LAYERS.map(L=>[L.id, +L.d.toFixed(1)])), null, 1);
+  try { await navigator.clipboard.writeText(txt); e.target.textContent='Copied'; } catch { e.target.textContent='Copy blocked'; }
+  setTimeout(()=>e.target.textContent='Copy depths',1500);
+};
+$('pBus').onclick=()=>play('bus'); $('pMini').onclick=()=>play('mini'); $('pPerson').onclick=()=>play('person'); $('pReset').onclick=resetScene;
+// click a moving object to play it
+let downAt=null;
+renderer.domElement.addEventListener('pointerdown', e=>downAt=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup', e=>{
+  if(!downAt || Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>5) return;
+  const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1, -(e.clientY/innerHeight*2-1)), cam);
+  const hit = r.intersectObjects(Object.values(SPRITES).map(s=>s.mesh).filter(m=>m.visible))[0];
+  if(hit) play(hit.object.userData.id);
+});
+$('bHide').onclick = () => { $('panel').classList.add('hide'); $('toggle').style.display='block'; };
+$('toggle').onclick = () => { $('panel').classList.remove('hide'); $('toggle').style.display='none'; };
+
+// ---------- viewer controls: mouse = sway, wheel = step in ----------
+let mx=0, my=0, walk=0;
+addEventListener('pointermove', e => { mx = e.clientX/innerWidth*2-1; my = e.clientY/innerHeight*2-1; });
+addEventListener('wheel', e => { if(!stage) walk = THREE.MathUtils.clamp(walk - e.deltaY*0.004, 0, 8); }, {passive:true});
+const cur = new THREE.Vector3(0,EYE,0);
+
+function resize(){
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w,h); cam.aspect = w/h;
+  // keep the drawing's full height in view, widen if the window is wider than the drawing
+  cam.fov = cam.aspect >= IMG_W/IMG_H ? FOV : THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV/2))*(IMG_W/IMG_H)/cam.aspect));
+  cam.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .05); stepSprites(dt, clock.elapsedTime);
+  if(!stage){
+    const target = new THREE.Vector3(mx*1.3, EYE - my*0.4, -walk);
+    cur.lerp(target, 0.08);
+    cam.position.copy(cur); cam.rotation.set(-pitch, 0, 0);
+  } else orbit.update();
+  scene.background = new THREE.Color(shared.night.value ? 0x000000 : 0xffffff);
+  renderer.render(scene, cam);
+});
+}
+</script>
+</body>
+</html>

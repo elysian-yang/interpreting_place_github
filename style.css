@@ -76,7 +76,8 @@ html, body {
   letter-spacing: 0.6em;
   font-size: 28px;
 }
-#start {
+#intro .buttons { display: flex; gap: 14px; }
+#start, #startCam {
   background: none;
   color: var(--fg);
   border: 1px solid var(--fg);
@@ -85,8 +86,134 @@ html, body {
   letter-spacing: 0.3em;
   cursor: pointer;
 }
-#start:hover { background: var(--fg); color: var(--bg); }
+#start:hover, #startCam:hover { background: var(--fg); color: var(--bg); }
+#intro .buttons.hidden { display: none; }
+
+/* 选了摄像头：先说明（需要空间、随时可以关掉） */
+#camNote {
+  max-width: 560px;
+  margin: 0 16px;
+  padding: 24px 28px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);   /* 压在画上也读得清 */
+  border: 1px solid var(--fg);
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.7;
+  letter-spacing: 0.08em;
+  color: var(--fg);
+}
+#camNote.hidden { display: none; }
+#camNote p { margin: 0 0 12px; }
+#camNote .buttons { justify-content: center; margin-top: 22px; flex-wrap: wrap; }
+#camNote button {
+  background: none; color: var(--fg); border: 1px solid var(--fg);
+  padding: 10px 22px; font: inherit; letter-spacing: 0.25em; cursor: pointer;
+}
+#camNote button:hover { background: var(--fg); color: var(--bg); }
+
+/* 右下角：随时关掉摄像头（只在用摄像头的时候出现） */
+#camOff {
+  position: fixed;
+  right: 18px; bottom: 18px;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  border: 1px solid var(--fg);
+  cursor: pointer;
+  z-index: 6;   /* 黑屏的时候也点得到 */
+}
+#camOff.shown { display: flex; }
+#camOff svg { width: 20px; height: 20px; }
+#camOff:hover { background: var(--fg); color: var(--bg); }
 #status { font-size: 12px; color: var(--dim); min-height: 1em; }
+
+/* 下雨：盖在画面上的雨线（不挡鼠标） */
+#rain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 左上角小框：时间、天气、湿度、找到了多少 */
+#info {
+  position: fixed;
+  left: 16px;
+  top: 14px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  line-height: 1.6;
+  letter-spacing: 0.15em;
+  color: var(--fg);
+  opacity: 0;
+  transition: opacity 1s;
+  pointer-events: none;
+}
+#info.shown { opacity: 0.85; }
+
+/* 右上角：SIMULATE 开关 + 面板 */
+#simToggle, #sim button {
+  background: none;
+  color: var(--fg);
+  border: 1px solid var(--line);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+#simToggle {
+  position: fixed;
+  right: 16px;
+  top: 14px;
+  display: none;
+}
+#simToggle.shown { display: block; }
+#simToggle.on, #sim button.on { background: var(--fg); color: var(--bg); }
+#sim {
+  position: fixed;
+  right: 16px;
+  top: 46px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: var(--fg);
+}
+#sim.hidden { display: none; }
+#sim .row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+#sim .label { width: 64px; color: var(--dim); }
+#simTime { width: 180px; accent-color: currentColor; }
+#simClock { width: 44px; text-align: right; }
+
+/* 人走进去的框（以后换成门 / 亭子的图片：CONFIG.person.frameImage） */
+#portal {
+  position: fixed;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--fg);
+  background: var(--bg) center / cover no-repeat;
+  opacity: 0;
+  transition: opacity 0.6s;
+  pointer-events: none;
+}
+#portal.open { opacity: 1; }
+
+/* 走进框里的小人（从画上同一个位置开始） */
+.walker {
+  position: fixed;
+  transform-origin: 50% 100%;  /* 按脚底缩放 */
+  pointer-events: none;
+  z-index: 1;
+}
 
 /* 调试面板 */
 #debug {
@@ -105,3 +232,268 @@ html, body {
   filter: grayscale(1) contrast(1.2);
 }
 #readout { margin: 6px 8px; font-size: 11px; color: var(--dim); line-height: 1.5; }
+
+/* 文字和按钮在雨线上面 */
+#info, #simToggle, #sim { z-index: 2; }
+
+/* 手指光标：中间一个点 + 淡淡的光晕 + 停在反射面上时慢慢画满的一圈（画满 = 点一下） */
+#handCursor {
+  position: fixed;
+  left: 0; top: 0;
+  width: 64px; height: 64px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+#handCursor.shown { opacity: 1; }
+#handCursor svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+#handCursor .halo { fill: var(--fg); opacity: 0.12; transition: opacity 0.2s; }
+#handCursor.over .halo { opacity: 0.28; }      /* 停在玻璃上：光晕更亮 */
+#handCursor .dot { fill: var(--fg); stroke: var(--bg); stroke-width: 2; }
+#handCursor .track { fill: none; stroke: var(--fg); stroke-width: 2; opacity: 0.35; }
+#handCursor .ring {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 144.51;  /* 2π × 23 */
+  stroke-dashoffset: 144.51;
+}
+
+/* 光标停在玻璃上时，旁边的一行小字（CLICK / HOLD YOUR FINGER STILL / MOVE TO SEE IT） */
+#glassTip {
+  position: fixed;
+  left: 0; top: 0;
+  padding: 3px 7px;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  white-space: pre;          /* 两行：做什么 / 这块玻璃还能点几次 */
+  line-height: 1.7;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--fg);
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+#glassTip.shown { opacity: 0.9; }
+#glassTip::first-line { font-size: 12px; }
+
+/* 点了以后屏幕中间的一句话：半透明的框（NOTHING NEW FROM HERE — MOVE 等） */
+#centerMsg {
+  position: fixed;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%) scale(0.97);
+  padding: 16px 30px;
+  font-size: 17px;
+  letter-spacing: 0.25em;
+  white-space: nowrap;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid var(--fg);
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.35s, transform 0.35s;
+}
+#centerMsg.shown { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+/* 开场引导：画面变暗（房窗那一圈不暗，main.js 每帧设 background） */
+#spot {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.8s;
+}
+#spot.shown { opacity: 1; }
+
+/* 开场引导的文字：屏幕中间，半透明的框；下面一个小小的 SKIP */
+#guide {
+  position: fixed;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+#guide.shown { opacity: 1; }
+#guide > div {
+  padding: 16px 30px;
+  max-width: 80vw;
+  text-align: center;
+  font-size: 17px;
+  line-height: 1.6;
+  letter-spacing: 0.25em;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid var(--fg);
+}
+#guide button {
+  pointer-events: auto;
+  background: none;
+  color: var(--fg);
+  border: 1px solid var(--line);
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  padding: 4px 12px;
+  cursor: pointer;
+  opacity: 0.8;
+}
+#guide button:hover { background: var(--fg); color: var(--bg); }
+
+/* 门：换成用户画的门的图（贴着框的底边） */
+#portal.door {
+  border: none;
+  background-color: transparent;
+  background-size: contain;
+  background-position: center bottom;
+}
+
+/* 坡道（Slope）：街景被背景色盖住，中间只有一个方框；盖着的时候点不到下面 */
+#slopeScreen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 1.2s;
+  pointer-events: none;
+  z-index: 4;
+}
+#slopeScreen.on { opacity: 1; pointer-events: auto; }
+
+/* 坡道的图：整屏 canvas，没有边框，和背景直接接在一起；推近由 main.js 每帧重画 */
+#slopeScreen canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 开门的时候整个画面变黑 */
+#blackout {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.6s;
+  pointer-events: none;
+  z-index: 5;
+}
+#blackout.on { opacity: 1; }
+
+/* 木板：弹到眼前（从小、歪着 → 弹一下到正常大小），停一下，然后黑屏 */
+#plank {
+  position: fixed;
+  left: 50%; top: 50%;
+  width: min(72vw, 980px);
+  height: auto;
+  transform: translate(-50%, -50%) scale(0.25) rotate(-9deg);
+  opacity: 0;
+  transition-property: transform, opacity;
+  transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1); /* 冲过头一点再回来 = 弹 */
+  pointer-events: none;
+  filter: drop-shadow(0 12px 30px rgba(0, 0, 0, 0.35));
+  z-index: 4;   /* 在黑屏（5）下面 */
+}
+#plank.shown { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-2deg); }
+
+/* 历史木板：竖的，弹到眼前；下面一个 FINISH（鼠标点 / 手指停一会儿） */
+#history {
+  position: fixed;
+  left: 50%; top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  transform: translate(-50%, -50%) scale(0.25) rotate(8deg);
+  opacity: 0;
+  transition-property: transform, opacity;
+  transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: none;
+  z-index: 4;   /* 在黑屏（5）下面 */
+}
+#history.shown { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(1.5deg); }
+#history canvas {
+  height: min(74vh, 760px);
+  width: auto;
+  filter: drop-shadow(0 12px 30px rgba(0, 0, 0, 0.35));
+}
+#history button {
+  pointer-events: auto;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.3em;
+  padding: 9px 26px;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  border: 1px solid var(--fg);
+  backdrop-filter: blur(4px);
+}
+#history button:hover { background: var(--fg); color: var(--bg); }
+#history:not(.shown) button { pointer-events: none; }
+
+/* 月亮之旅：右下角数据来源 + 回街上的按钮（只在旅途中出现） */
+#tripInfo {
+  position: fixed;
+  left: 0; right: 0; bottom: 20px;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: #888;
+  z-index: 2;
+  pointer-events: none;
+}
+#tripInfo.shown { display: flex; }
+#tripBack {
+  background: none;
+  color: #eee;
+  border: 1px solid #555;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.25em;
+  padding: 5px 12px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+#tripBack:hover { background: #eee; color: #000; }
+/* 穿回来时的速度线 + 落地的白光 */
+#warp { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
+#tripFlash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 4; }
+
+/* 电梯：黑框里的电梯门，出现在眼前；楼层跳完就黑屏
+   图的白底已经去掉，框里面 = 背景色（main.js 每帧设）；黑框干净：一圈实心黑边，没有阴影、没有白线 */
+#lift {
+  position: fixed;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  transition-property: opacity;
+  transition-timing-function: ease-out;
+  pointer-events: none;
+  z-index: 4;   /* 在黑屏（5）下面 */
+  border: 12px solid #000;
+  background: #fff;
+  line-height: 0;
+}
+#lift.shown { opacity: 1; }
+#lift canvas { height: min(70vh, 720px); width: auto; }
