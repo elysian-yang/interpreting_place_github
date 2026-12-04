@@ -142,6 +142,12 @@ const CONFIG = {
   pitchSensitivity: 9, // 头仰多少算"到底"（越大越敏感）
   pitchDeadzone: 0.15, // 中间不动的范围（防抖）
   pitchHeadInvert: false, // 头上下的方向反了就改成 true
+  // 防抖（2026-12-04 用户：抬头低头 + 左右时画面很抖）：One Euro 滤波 [不动时的平滑, 动起来跟多紧]
+  //   第一个数越小越稳（但越"黏"），第二个数越大，头动得快时越跟得上
+  headFilter: [1.0, 3],   // 左右、前后
+  pitchFilter: [0.6, 4],  // 抬头 / 低头（脸上点的上下跳动最明显，平滑得更强）
+  pitchWhileTurning: 0.6, // 头在左右转的时候，上下反应减弱多少（0 = 不减，1 = 转到底时完全不上下）
+  pitchSmooth: 3,         // 抬头低头最后一步的平滑（每秒，越小越柔）
   // 旧的头部设定（现在不用，头只用"摇杆"方式）
   headTurn: 0, sway: 0, leanDistance: 0,
 
@@ -229,6 +235,8 @@ const CONFIG = {
     more: (n) => `${n} MORE FROM THIS GLASS — FROM ANOTHER ANGLE`, // 有效点击以后：还剩几次
     complete: "THE ROTUNDA IS COMPLETE",
     cameraOff: "CAMERA OFF — DRAG TO LOOK, SCROLL TO MOVE, CLICK TO BUILD",
+    cameraOn: "CAMERA ON — MOVE YOUR HEAD TO LOOK, HOLD ONE FINGER STILL TO BUILD",
+    cameraFail: "CAMERA UNAVAILABLE — STILL USING THE MOUSE",
   },
   minNew: 0.25,        // 一下至少要看到多少新的才算数（正常一下的几分之几）：挪一点点刷次数不算
   minAngle: 7,         // 同一块玻璃，这一下和之前每一下的角度至少差几度（玻璃在 45–70 m 外：7° ≈ 横着走 6–8 m）
@@ -273,6 +281,7 @@ const CONFIG = {
   //   也是一个反射点：点它 = 月亮之旅（见下面的 trip）
   moon: {
     image: "assets/moon.jpg", // 用户画的月亮（白底会自动变透明）
+    veil: { cloudy: 0.55, rain: 0.8 }, // 晚上都有月亮；阴天 / 潮湿发灰、被云遮一点，下雨遮得更多（0 = 晴天那样清楚）
     yaw: -20,          // 在正前方往左几度
     elev: 23,          // 升到最高时，比地平线高几度（画的上边大约在 20°：月亮只比画布高一点，不和楼叠在一起）
     riseFrom: [-10, -4], // 刚升起来的时候在哪（往左再偏几度、地平线下几度）
@@ -493,6 +502,56 @@ const CONFIG = {
     wind: { sunny: 0.10, cloudy: 0.22, humid: 0.18, rain: 0.28, night: 0.06 },
     rain: 0.07,          // 雨声多大（2026-12-02 用户：一定要小，换成录音以后 0.07）
     hum: 0.05,           // 路灯冒光时的电流嗡嗡声
+  },
+  // 大结局（2026-12-04）：拼完 → ENTER THE UNDERGROUND → 画面翻过来 → 黑暗里按你触发的顺序重播声音，
+  //   每个声音像扔下悬崖的手电筒：一下子照出地下的一部分（用户 shape of sound 里的形状），马上又暗掉 → 感谢 + 重新开始
+  ending: {
+    enter: "ENTER THE UNDERGROUND",
+    thanks: "THANK YOU FOR VISITING",
+    again: "START AGAIN",
+    wait: 2.5,           // 拼完、所有效果放完以后，等几秒出现入口
+    // 进场（2026-12-04 用户：太着急、太抽象）：从原地慢慢走到楼的正中央 → 抬头看楼顶 → 翻过来 → 变黑
+    // 第三版：面向街景往后退进楼中央 → 碎片飞回街上的窗子 → 看着街景往下沉 → 全黑
+    approach: 4.5,       // 面向楼走到楼中央用几秒
+    turnBack: 2.2,       // 在楼里转过来面向街景用几秒
+    raise: 1.4,          // 在楼里站高一点（米；不要像躺在地上往外看）
+    descend: 4.0,        // 往下沉用几秒（越沉越快）
+    sink: 9,             // 沉多深（米）
+    fade: 1.8,           // 沉到最后变黑用几秒
+    dark: 1.8,           // 黑了以后先安静几秒
+    turn: 2.0,           // 每个声音之前，镜头在黑里飞过去用几秒
+    gap: 0.4,            // 一个声音结束到下一个之间
+    minEcho: 4,          // 每个声音至少看几秒
+    maxTail: 4,          // 声音放完以后，最多再等几秒让声线散完
+    endHold: 2.5,        // 最后一个声音之后，再过几秒出感谢
+    // 声线（像 Dark Echo）
+    raySpeed: 24,        // 声线每秒走几米
+    bounce: 0.72,        // 每碰一次墙剩下多少
+    rayFade: 55,         // 声线走这么多米，亮度变成 1/e
+    glowLife: 1.2,       // 墙被照亮以后，几秒暗下去（不留痕迹：用户不要一直有一个大框）
+    memLife: 90,
+    hitRadius: 1.8,      // 声线碰到墙，亮起来的那一块有多大（米）
+    rayColor: "#ff3b2f", // 声线（移动的线）的颜色：红（这个地方的栏杆、扶手都是红的）；不要就改成 "#ffffff"
+    stairBase: 0.28,     // 楼梯一直有多亮（不用等声音；让人知道这里有个旋转楼梯可以走下去）
+    rewind: 7.5,         // 楼的线一块块飞回街上的玻璃用几秒（同时声音倒着、加速放）
+    rewindEach: 1.8,     // 每一块飞回去用几秒（慢一点，看得清）
+    watchCount: 4,       // 飞回去的时候，镜头跟着看几块（轮流：楼顶的、侧面的）
+    thick: 0.9,          // 地下的线加粗一点：再错开这么多像素画一遍（0 = 原来的细线）
+    rewindRate: 2.6,     // 倒放的声音快几倍
+    fov: 60,
+    depthFade: 26,       // 越往下越淡：每往下这么多米，亮度变成 1/e（不知道有多深）
+    reverb: 3.2,         // 地下的回声多长（秒）
+    wet: 0.55,           // 回声多大
+    volume: 0.9,
+    // 每个声音：用哪个文件、从第几秒放、放几秒（文件比这短就放到完）
+    sounds: {
+      door:  { src: "assets/sound/open-door.mp3", from: 0, len: 4 },
+      steps: { src: "assets/sound/walking-up-the-stairs.mp3", from: 0, len: 7 },
+      glass: { src: "assets/sound/broken-glass.mp3", from: 0, len: 6 },
+      lift:  { src: "assets/sound/lift.mp3", from: 0, len: 5 },
+      car:   { src: "assets/sound/driving-car.mp3", from: 0, len: 7 },
+      bus:   { src: null, len: 6.5 },  // 还没有公交的录音：先用自己做的头顶轰鸣（有录音就填进来）
+    },
   },
 };
 
@@ -2357,6 +2416,7 @@ function updateWalker(t) {
     blackout.style.transitionDuration = `${cfg.fadeIn}s`;
     blackout.classList.add("on");
     if (openSound) { openSound.currentTime = 0; openSound.play().catch(() => {}); } // 开门声
+    logSound("door");
   }
   if (sec > tBlack + cfg.fadeIn && !W.hidden) {    // 全黑了：门和小人在黑里消失
     W.hidden = true;
@@ -2574,6 +2634,7 @@ function startSlope(car) {
   velocity = pitchVelocity = 0;
   dragging = false;
   slope = { t0: now(), car };
+  logSound("car");
   const A = slopeSound();
   if (A) {
     A.ctx.resume();
@@ -2726,6 +2787,7 @@ function updateStairs(t) {
   // 4. 脚步声（最后 soundFade 秒淡出）
   if (s > tSteps && !stairs.playing) {
     stairs.playing = true;
+    logSound("steps");
     stepsSound.currentTime = 0;
     stepsSound.volume = 1;
     stepsSound.play().catch(() => {});
@@ -2860,7 +2922,7 @@ const boardLight = (night) => THREE.MathUtils.lerp(night, 1, THREE.MathUtils.cla
 
 const shatterSound = new Audio(CONFIG.plank.sound);
 shatterSound.preload = "auto";
-function playShatter() { shatterSound.currentTime = 0; shatterSound.play().catch(() => {}); }
+function playShatter() { shatterSound.currentTime = 0; shatterSound.play().catch(() => {}); logSound("glass"); }
 
 // --- 第一块：名字（横的，字两行）---
 const plankEl = document.createElement("canvas");
@@ -3414,6 +3476,7 @@ function startLift() {
   const c = CONFIG.lift;
   if (!lift.img || lift.done) return;
   lift.done = true;
+  logSound("lift");
   lift.t0 = null;
   lift.step = 0;
   lift.floor = 0;
@@ -3483,7 +3546,13 @@ function updateLift(t) {
 function updateFragments(t) {
   const ease = (x) => 1 - Math.pow(1 - x, 3);
   fragments.forEach((f) => {
-    const k = Math.min(1, (t - f.start) / CONFIG.revealTime);
+    // 大结局的倒放：沿原来的路线飞回去（f.rw = 开始飞回去的时间）
+    const k = f.rw !== undefined ? 1 - THREE.MathUtils.clamp((t - f.rw) / CONFIG.ending.rewindEach, 0, 1) : Math.min(1, (t - f.start) / CONFIG.revealTime);
+    // 飞回到玻璃里了：那块玻璃重新亮起来（拼完时玻璃是灰的）
+    if (f.rw !== undefined && k <= 0 && !f.home) {
+      f.home = true;
+      for (const m of mirrors) if (m.pos && m.pos.distanceTo(f.from) < 1) { m.relit = true; m.flash = 1; }
+    }
     const e = ease(k);
     if (f.ctrl) {
       // 沿弧线飞（二次贝塞尔：from → ctrl → to）
@@ -3678,7 +3747,9 @@ function updateEnv(dt) {
   env.humidity = w.humidity;
   const sunnyDay = code <= 1 && !rainingNow;
   env.lit = skyAt(env.minutes, sunnyDay ? sky.sunny : sky.cloudy);
-  env.clear = known && sunnyDay;             // 晴天（晚上才有月亮）
+  env.clear = known && sunnyDay;             // 晴天（月亮最清楚）
+  // 月亮被遮多少（2026-12-04 用户：阴天也有月亮，只是灰一点、被遮一点）：晴 0 / 阴、潮湿、没数据 cloudy / 下雨 rain
+  env.moonVeil = env.clear ? 0 : rainingNow ? CONFIG.moon.veil.rain : CONFIG.moon.veil.cloudy;
   env.moonRise = moonRiseAt(env.minutes);
 
   const word = known ? weatherWord(code) + (env.sim ? "" : "") : "NO WEATHER DATA";
@@ -3763,7 +3834,7 @@ const drops = [];
 function updateRain(dt) {
   const W = (rainCanvas.width = innerWidth), H = (rainCanvas.height = innerHeight);
   rainCtx.clearRect(0, 0, W, H);
-  const want = started ? Math.round(CONFIG.env.rainDrops * env.rain) : 0;
+  const want = started && !trip.active ? Math.round(CONFIG.env.rainDrops * env.rain) : 0; // 太空里不下雨
   while (drops.length < want) drops.push({ x: Math.random() * W * 1.2, y: Math.random() * H, len: 14 + Math.random() * 16, v: 900 + Math.random() * 500 });
   drops.length = want;
   if (!want) return;
@@ -3858,15 +3929,19 @@ loadImage(CONFIG.moon.image).then((img) => {
 
 const moonFrag = `
   uniform sampler2D map, glowMap;
-  uniform float opacity, glow, flash, time;
+  uniform float opacity, glow, flash, time, veil;
   varying vec2 vUv;
   void main() {
     vec4 m = texture2D(map, vUv);
     float breathe = 0.85 + 0.15 * sin(time * 1.3);            // 光晕慢慢地呼吸
     float halo = texture2D(glowMap, vUv).a * glow * breathe * (1.0 + flash * 1.5);
-    halo *= 1.0 - m.a;
+    halo *= (1.0 - m.a) * (1.0 - veil * 0.8);                  // 阴天：光晕弱很多
     float a = m.a + halo;
     vec3 col = (m.rgb * m.a + vec3(1.0, 0.97, 0.9) * halo) / max(a, 0.001);
+    // 阴天 / 下雨：月亮发灰，一层云慢慢飘过去（一块一块地遮住一点）
+    col = mix(col, vec3(dot(col, vec3(0.333)) * 0.75), veil * 0.7);
+    float cloud = 0.5 + 0.5 * sin(vUv.x * 5.0 + time * 0.18 + sin(vUv.y * 3.5 + time * 0.07) * 2.0);
+    a *= 1.0 - veil * (0.35 + 0.45 * smoothstep(0.35, 0.9, cloud));
     col = mix(col, vec3(1.0), flash * 0.35 * m.a);             // 点到：亮一下
     gl_FragColor = vec4(col, clamp(a, 0.0, 1.0) * opacity);
   }
@@ -3875,7 +3950,7 @@ function makeMoonMesh() {
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
     new THREE.ShaderMaterial({
-      uniforms: { map: { value: null }, glowMap: { value: null }, opacity: { value: 0 }, glow: { value: CONFIG.moon.glow }, flash: { value: 0 }, time: { value: 0 } },
+      uniforms: { map: { value: null }, glowMap: { value: null }, opacity: { value: 0 }, glow: { value: CONFIG.moon.glow }, flash: { value: 0 }, time: { value: 0 }, veil: { value: 0 } },
       vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: moonFrag,
       transparent: true, depthTest: false, depthWrite: false,
@@ -3892,8 +3967,8 @@ const moon = { name: "moon", vis: 0, flash: 0, elev: 0, alpha: 0, dir: new THREE
 
 function updateMoon(t, dt) {
   const M = CONFIG.moon;
-  // 晚上 + 晴天 → 慢慢出现；不然慢慢消失
-  const want = started && env.clear && env.moonRise > 0 ? 1 : 0;
+  // 晚上 → 慢慢出现（晴天清楚；阴天 / 下雨发灰、被云遮一点，见 env.moonVeil）；白天慢慢消失
+  const want = started && env.moonRise > 0 ? 1 : 0;
   moon.vis += THREE.MathUtils.clamp(want - moon.vis, -dt / M.fade, dt / M.fade);
   const k = env.moonRise;
   const y = (M.yaw + M.riseFrom[0] * (1 - k)) * D2R;
@@ -3910,6 +3985,7 @@ function updateMoon(t, dt) {
   u.opacity.value = moon.alpha * theme;
   u.flash.value = moon.flash;
   u.time.value = t;
+  u.veil.value += ((env.moonVeil || 0) - u.veil.value) * Math.min(1, dt * 0.8);   // 天气变了：慢慢变灰 / 变清楚
   moonMesh.visible = u.opacity.value > 0.002;
 }
 
@@ -4477,6 +4553,809 @@ init().catch((err) => {
   statusEl.textContent = "could not load the scene";
 });
 
+// ======================================================
+// 8m. 大结局：地下（声音的反射，2026-12-04 第二版）
+//   用户：第一版太抽象、太着急。改成：
+//   ① 点 ENTER THE UNDERGROUND → 镜头从原地慢慢走到楼的正中央 → 抬头看到楼顶 → 画面翻过来 → 变黑
+//   ② 黑暗里按你这一局触发声音的顺序（endLog）一个一个重播。像 Dark Echo：
+//      声音发出一圈"声线"，碰到墙就反弹，墙在被碰到的地方亮起来（瓷砖、灯板、柱子、车位线……），然后慢慢暗掉，
+//      留下很淡的痕迹。声线发多少、走多远 = 声音此刻有多响（真的分析声音；没有声音时按大概的节奏）
+//      没触发过的声音 = 那一块一直是黑的
+//   ③ THANK YOU FOR VISITING + START AGAIN
+//   地下的样子：用户的草图 reference/大小图地下.jpg（大小）+ 照片 reference/地下.png（贴瓷砖、顶上有灯的通道，尽头是电梯）
+//     + reference/地下楼梯.png（圆形楼梯大厅，楼梯沿着圆墙下来，中间一圈栏杆）。只是参考，不是 100% 还原
+// ======================================================
+const endLog = [];                                   // 这一局触发过的声音（按顺序）
+function logSound(kind) { if (!ending.phase) endLog.push(kind); }
+
+const ending = { phase: null, t0: 0, ready: 0, list: [], i: -1, step: null, els: {}, playing: [], cam: null, from: null };
+const endScene = new THREE.Scene();
+endScene.background = new THREE.Color(0x000000);
+const endCam = new THREE.PerspectiveCamera(CONFIG.ending.fov, innerWidth / innerHeight, 0.05, 3000);
+const _ev = new THREE.Vector3();
+
+// 按钮（入口 / 重新开始）+ 感谢
+const endUI = document.createElement("div");
+endUI.id = "endUI";
+endUI.innerHTML = `<button id="enterBtn" type="button">${CONFIG.ending.enter}</button>` +
+  `<div id="thanks"><p>${CONFIG.ending.thanks}</p><button id="againBtn" type="button">${CONFIG.ending.again}</button></div>`;
+document.body.appendChild(endUI);
+const enterBtn = endUI.querySelector("#enterBtn"), thanksEl = endUI.querySelector("#thanks"), againBtn = endUI.querySelector("#againBtn");
+enterBtn.addEventListener("click", () => enterUnderground());
+againBtn.addEventListener("click", () => location.reload());
+// 手指光标在不在按钮上
+function overEndButton(x, y) {
+  const near = (el) => { const r = el.getBoundingClientRect(); return r.width && x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 12 && y <= r.bottom + 12; };
+  if (ending.phase === "offer" && near(enterBtn)) return "enter";
+  if (ending.phase === "thanks" && near(againBtn)) return "again";
+  return null;
+}
+
+// ---------------- 地下的平面（米）----------------
+//   地面 y = 0；x 往右（东），z 往南。原点 = 圆楼底下的楼梯大厅中心（半径 8）
+//   大厅：西 → 短通道 → 停车场（600 个车位，约 86 × 76 m，柱子 + 车位线）→ 最西边是进出坡道（往南上到街上）
+//         北 → 贴瓷砖、顶上有灯的通道 → 电梯（照片 地下.png）；停车场北边外面还有一个大电梯厅
+//         东 → subway（马路底下，也贴瓷砖、有灯）→ 马路对面的楼梯
+//   大厅中间一圈栏杆，往下是看不到底的楼梯井
+const UG = { h: 2.8, park: [-100, -14, -38, 38] };
+const ugWalls = [], wellWalls = [];   // 声线会反弹的墙（2D 线段 [x1, z1, x2, z2]）
+const ugPos = [], ugAmp = [];          // 会被照亮的线（每 2 个点一段）
+const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const D = Math.PI / 180;
+// 一条看得到的线：切成 step 米一小段（每一小段单独被照亮）
+//   ugBaseNow > 0：这条线不用等声音，一直淡淡地在那里（楼梯：让人知道这里有个旋转楼梯可以走下去）
+const ugBaseArr = [];
+let ugBaseNow = 0;
+function ugLine(a, b, amp = 1, step = 1) {
+  const n = Math.max(1, Math.ceil(a.distanceTo(b) / step));
+  for (let i = 0; i < n; i++) {
+    const p = a.clone().lerp(b, i / n), q = a.clone().lerp(b, (i + 1) / n);
+    ugPos.push(p.x, p.y, p.z, q.x, q.y, q.z);
+    ugAmp.push(amp, amp);
+    ugBaseArr.push(ugBaseNow, ugBaseNow);
+  }
+}
+function ugRect(a, b, c, d, amp) { ugLine(a, b, amp); ugLine(b, c, amp); ugLine(c, d, amp); ugLine(d, a, amp); }
+// 一面墙：反弹用的线段 + 看得到的线（地脚线、天花线、竖线）
+//   tile = 贴瓷砖（密的横竖线）；lights = 墙顶上一块块灯板；door = [从墙头起第几米, 宽, 高] 门框
+//   y0 / y1 = 墙两端的地面高度（坡道）；noWall = 只画线，声线不反弹；well = 楼梯井里的墙
+function ugWall(x1, z1, x2, z2, o = {}) {
+  const h = o.h ?? UG.h, y0 = o.y0 ?? 0, y1 = o.y1 ?? y0;
+  if (!o.noWall) (o.well ? wellWalls : ugWalls).push([x1, z1, x2, z2]);
+  const L = Math.hypot(x2 - x1, z2 - z1);
+  const at = (d, y) => { const s = d / L; return v3(x1 + (x2 - x1) * s, y0 + (y1 - y0) * s + y, z1 + (z2 - z1) * s); };
+  ugLine(at(0, 0), at(L, 0), 1);
+  ugLine(at(0, h), at(L, h), 0.8);
+  const vs = o.tile ? 0.45 : o.every ?? 4;
+  for (let d = 0; d <= L + 1e-3; d += vs) ugLine(at(d, 0), at(d, h), o.tile ? 0.3 : 0.65, 0.7);
+  if (o.tile) for (let y = 0.45; y < h - 0.6; y += 0.45) ugLine(at(0, y), at(L, y), 0.26);
+  if (o.stripe) ugLine(at(0, o.stripe), at(L, o.stripe), 0.9);
+  if (o.lights) for (let d = 1.5; d < L - 1.5; d += 4) ugRect(at(d, h - 0.55), at(d + 1.4, h - 0.55), at(d + 1.4, h - 0.15), at(d, h - 0.15), 1.6);
+  if (o.door) { const [d, w, dh] = o.door; ugRect(at(d, 0), at(d + w, 0), at(d + w, dh), at(d, dh), 1.3); ugLine(at(d + w / 2, 0), at(d + w / 2, dh), 0.9); }
+}
+// 一圈圆墙（中心在原点）；gaps = [[角度°, 半宽°]] 开口；o.rings = 每隔几米一圈横线
+function ugRing(r, y0, h, gaps, o = {}) {
+  const n = o.n || 72;
+  const inGap = (a) => gaps.some(([c, w]) => Math.abs(Math.atan2(Math.sin(a - c * D), Math.cos(a - c * D))) < w * D);
+  const P = (a, y) => v3(Math.cos(a) * r, y, Math.sin(a) * r);
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+    if (inGap((a0 + a1) / 2)) continue;
+    if (!o.noWall) (o.well ? wellWalls : ugWalls).push([Math.cos(a0) * r, Math.sin(a0) * r, Math.cos(a1) * r, Math.sin(a1) * r]);
+    ugLine(P(a0, y0), P(a1, y0), 1);
+    ugLine(P(a0, y0 + h), P(a1, y0 + h), 0.8);
+    if (o.stripe) ugLine(P(a0, y0 + o.stripe), P(a1, y0 + o.stripe), 0.9);
+    if (o.rings) for (let y = y0 + o.rings; y < y0 + h - 0.1; y += o.rings) ugLine(P(a0, y), P(a1, y), 0.35);
+    if (i % (o.vEvery || 2) === 0) ugLine(P(a0, y0), P(a0, y0 + h), o.vAmp ?? 0.6, 0.8);
+  }
+}
+
+(function buildUnderground() {
+  // --- 楼梯大厅（照片 地下楼梯.png）：圆墙一直到街上（高 9 m），墙上一道红线（这里只是一条线）
+  ugRing(8, 0, 9, [[180, 22], [-90, 15], [0, 18]], { stripe: 1.0 });
+  // 楼梯（照片 地下楼梯.png + 用户画的 staircase.jpg）：一直淡淡地在那里，声音来的时候更亮
+  ugBaseNow = CONFIG.ending.stairBase;
+  // 上半段：沿着南边的圆墙，从街上的门（y 6）绕下来到大厅地面；里侧一道栏杆（竖杆很密）
+  const stairA = [25, 155], stepsN = 46, PA = (a, r, y) => v3(Math.cos(a) * r, y, Math.sin(a) * r);
+  for (let i = 0; i <= stepsN; i++) {
+    const a = (stairA[0] + (stairA[1] - stairA[0]) * (i / stepsN)) * D, y = 6 - 6 * (i / stepsN);
+    ugLine(PA(a, 5.4, y), PA(a, 7.8, y), 0.85, 0.8);
+    if (i < stepsN) {
+      const b = (stairA[0] + (stairA[1] - stairA[0]) * ((i + 1) / stepsN)) * D, y2 = 6 - 6 * ((i + 1) / stepsN);
+      ugLine(PA(a, 5.4, y), PA(b, 5.4, y2), 0.6);           // 楼梯里侧的边
+      ugLine(PA(a, 5.4, y + 1), PA(b, 5.4, y2 + 1), 0.9);   // 栏杆扶手
+      ugLine(PA(a, 7.75, y + 0.9), PA(b, 7.75, y2 + 0.9), 0.7);   // 墙上的扶手（红线）
+      ugLine(PA(a, 5.4, y), PA(a, 5.4, y + 1), 0.55);       // 栏杆竖杆
+    }
+  }
+  // 大厅中间：一圈栏杆围着楼梯井（声线从栏杆上面过去，不反弹）
+  ugRing(4.6, 0, 1.1, [], { n: 64, vEvery: 1, vAmp: 0.75, noWall: true });
+  ugRing(4.6, 0.55, 0.01, [], { n: 64, vEvery: 999, noWall: true });
+  // 井里：楼梯沿着井壁一圈一圈往下转，中间是空的（一圈红栏杆），看不到底（越往下越淡）
+  const per = 13 * D, drop = 0.2;
+  for (let i = 0; i < 250; i++) {
+    const a = 90 * D + i * per, a2 = a + per, y = -i * drop, y2 = y - drop;
+    ugLine(PA(a, 1.5, y), PA(a, 4.5, y), 0.85, 0.75);                 // 一级台阶
+    ugLine(PA(a, 1.5, y), PA(a2, 1.5, y2), 0.5);                      // 台阶里侧的边
+    ugLine(PA(a, 1.5, y + 1), PA(a2, 1.5, y2 + 1), 0.85);             // 中间的栏杆扶手
+    if (i % 2 === 0) ugLine(PA(a, 1.5, y), PA(a, 1.5, y + 1), 0.5);   // 栏杆竖杆
+    ugLine(PA(a, 4.45, y + 0.9), PA(a2, 4.45, y2 + 0.9), 0.6);        // 井壁上的扶手
+  }
+  ugBaseNow = 0;
+  // 井壁（只有声音碰到才看得到）
+  ugRing(4.6, -52, 52, [], { n: 40, vEvery: 4, rings: 3, well: true, vAmp: 0.35 });
+  // 街上的门（楼梯顶上）
+  const da = 18 * D;
+  ugLine(v3(Math.cos(da) * 7.9, 6, Math.sin(da) * 7.9), v3(Math.cos(da) * 7.9, 8.3, Math.sin(da) * 7.9), 1.3);
+  ugLine(v3(Math.cos(da + 0.17) * 7.9, 6, Math.sin(da + 0.17) * 7.9), v3(Math.cos(da + 0.17) * 7.9, 8.3, Math.sin(da + 0.17) * 7.9), 1.3);
+  ugLine(v3(Math.cos(da) * 7.9, 8.3, Math.sin(da) * 7.9), v3(Math.cos(da + 0.17) * 7.9, 8.3, Math.sin(da + 0.17) * 7.9), 1.3);
+
+  // --- 北边：贴瓷砖的通道 → 电梯（照片 地下.png）
+  ugWall(-2, -7.7, -2, -26, { tile: true, lights: true, door: [15.6, 1.1, 2.1] });  // 左边墙上的红门（去楼梯）
+  ugWall(2, -7.7, 2, -26, { tile: true, lights: true });
+  ugWall(-2, -26, -0.9, -26, { tile: true });
+  ugWall(0.9, -26, 2, -26, { tile: true });
+  ugRect(v3(-0.9, 0, -26), v3(0.9, 0, -26), v3(0.9, 2.2, -26), v3(-0.9, 2.2, -26), 1.4);   // 电梯门
+  ugLine(v3(0, 0, -26), v3(0, 2.2, -26), 1.0);
+  ugWall(-1.6, -26, -1.6, -29, { every: 1.5 }); ugWall(1.6, -26, 1.6, -29, { every: 1.5 }); ugWall(-1.6, -29, 1.6, -29, { every: 1.6 });
+  for (let y = 0; y > -48; y -= 2.8) ugRect(v3(-1.6, y, -26), v3(1.6, y, -26), v3(1.6, y, -29), v3(-1.6, y, -29), 0.5);  // 电梯井往下
+  for (const [x, z] of [[-1.6, -26], [1.6, -26], [1.6, -29], [-1.6, -29]]) ugLine(v3(x, 0, z), v3(x, -48, z), 0.5, 1.5);
+
+  // --- 西边：短通道 → 停车场
+  ugWall(-7.4, -3, -14, -3); ugWall(-7.4, 3, -14, 3);
+  const [px0, px1, pz0, pz1] = UG.park, ph = 2.6;
+  ugWall(px1, pz0, px1, -3, { h: ph }); ugWall(px1, 3, px1, pz1, { h: ph });             // 东墙（中间是通道）
+  ugWall(px0, pz0, -60, pz0, { h: ph }); ugWall(-30, pz0, px1, pz0, { h: ph });           // 北墙（中间是大电梯厅）
+  ugWall(px0, pz1, px1, pz1, { h: ph });                                                  // 南墙
+  ugWall(px0, pz0, px0, -24, { h: ph }); ugWall(px0, -12, px0, pz1, { h: ph });          // 西墙（中间通坡道）
+  // 柱子 + 车位线
+  for (let x = -92; x <= -22; x += 8) for (let z = -30; z <= 30; z += 7.5) {
+    const s = 0.35;
+    ugWall(x - s, z - s, x + s, z - s, { h: ph, every: 0.7 }); ugWall(x + s, z - s, x + s, z + s, { h: ph, every: 0.7 });
+    ugWall(x + s, z + s, x - s, z + s, { h: ph, every: 0.7 }); ugWall(x - s, z + s, x - s, z - s, { h: ph, every: 0.7 });
+  }
+  for (let z = -30; z <= 30; z += 7.5) for (let x = -97; x <= -17; x += 2.5) {
+    if ((((x + 92) % 8) + 8) % 8 < 0.6) continue;   // 柱子的位置不画
+    ugLine(v3(x, 0.02, z - 2.4), v3(x, 0.02, z + 2.4), 0.45);
+  }
+  // 停着的车（2026-12-04 用户：放 1–2 辆，看得到一个车的轮廓就行）：车身、车顶、车窗、四个轮子；声线会被车挡住反弹
+  const parkedCar = (cx, cz, flip) => {
+    const W = 0.9, Lh = 2.15, f = flip ? -1 : 1;   // 半宽、半长（车头朝 +z 或 -z）
+    const P = (x, y, z) => v3(cx + x, y, cz + z * f);
+    ugWalls.push([cx - W, cz - Lh, cx + W, cz - Lh], [cx + W, cz - Lh, cx + W, cz + Lh], [cx + W, cz + Lh, cx - W, cz + Lh], [cx - W, cz + Lh, cx - W, cz - Lh]);
+    for (const s of [-1, 1]) {
+      const x = s * W;
+      // 侧面：车身下沿、腰线、车顶（前后各收进去一点）、前后挡风玻璃的斜线
+      ugLine(P(x, 0.35, -Lh), P(x, 0.35, Lh), 1);
+      ugLine(P(x, 0.95, -Lh), P(x, 0.95, Lh), 1);
+      ugLine(P(x, 0.35, -Lh), P(x, 0.95, -Lh), 1); ugLine(P(x, 0.35, Lh), P(x, 0.95, Lh), 1);
+      ugLine(P(x * 0.92, 0.95, -1.15), P(x * 0.88, 1.45, -0.55), 1);   // 后窗
+      ugLine(P(x * 0.88, 1.45, -0.55), P(x * 0.88, 1.45, 0.75), 1);    // 车顶
+      ugLine(P(x * 0.88, 1.45, 0.75), P(x * 0.92, 0.95, 1.35), 1);     // 前挡风
+      ugLine(P(x * 0.9, 1.2, 0.1), P(x * 0.9, 0.95, 0.1), 0.7);        // 车门之间
+      // 轮子（一圈）
+      for (const wz of [-1.35, 1.35]) for (let i = 0; i < 12; i++) {
+        const a0 = (i / 12) * Math.PI * 2, a1 = ((i + 1) / 12) * Math.PI * 2;
+        ugLine(P(x * 1.01, 0.32 + Math.sin(a0) * 0.32, wz + Math.cos(a0) * 0.32), P(x * 1.01, 0.32 + Math.sin(a1) * 0.32, wz + Math.cos(a1) * 0.32), 0.9);
+      }
+    }
+    // 前后、车顶的横线
+    for (const z of [-Lh, Lh]) { ugLine(P(-W, 0.35, z), P(W, 0.35, z), 1); ugLine(P(-W, 0.95, z), P(W, 0.95, z), 1); }
+    ugLine(P(-W * 0.88, 1.45, -0.55), P(W * 0.88, 1.45, -0.55), 1); ugLine(P(-W * 0.88, 1.45, 0.75), P(W * 0.88, 1.45, 0.75), 1);
+    ugLine(P(-W * 0.92, 0.95, 1.35), P(W * 0.92, 0.95, 1.35), 0.8); ugLine(P(-W * 0.92, 0.95, -1.15), P(W * 0.92, 0.95, -1.15), 0.8);
+  };
+  parkedCar(-80.75, -24.6, false);   // 你站的地方（停车场里）旁边那一排
+  parkedCar(-65.75, -12.9, true);    // 车道对面
+
+  // 大电梯厅（停车场北边外面）：两扇电梯门
+  ugWall(-60, -47, -60, pz0, { h: ph }); ugWall(-30, -47, -30, pz0, { h: ph });
+  ugWall(-60, -47, -30, -47, { h: ph, every: 2, door: [9, 1.8, 2.2] });
+  ugRect(v3(-41, 0, -47), v3(-39.2, 0, -47), v3(-39.2, 2.2, -47), v3(-41, 2.2, -47), 1.3);
+  // 坡道：从停车场西北角往南上到街上（两条车道：↑ ↓）
+  ugWall(-114, -24, -100, -24, { h: ph });
+  ugWall(-114, -24, -114, 0, { h: ph }); ugWall(-114, 0, -114, 30, { h: ph, y0: 0, y1: 4.5, every: 3 });
+  ugWall(-100, 0, -100, 30, { h: ph, y0: 0, y1: 4.5, every: 3, noWall: true });
+  ugWall(-107, -6, -107, 0, { h: 1.0, every: 2 }); ugWall(-107, 0, -107, 30, { h: 1.0, y0: 0, y1: 4.5, every: 2 });
+
+  // --- 东边：subway（马路底下）→ 对面的楼梯
+  ugWall(7.8, -2.5, 56, -2.5, { tile: true, lights: true });
+  ugWall(7.8, 2.5, 56, 2.5, { tile: true, lights: true });
+  ugWall(56, -8, 56, -2.5); ugWall(56, 2.5, 56, 8);
+  ugWall(56, -8, 66, -8, { y1: 3.6, every: 2 }); ugWall(56, 8, 66, 8, { y1: 3.6, every: 2 });
+  for (let i = 0; i <= 21; i++) { const x = 56.5 + i * 0.45, y = i * 0.17; ugLine(v3(x, y, -7.6), v3(x, y, 7.6), 0.8); }
+})();
+
+// 看得到的线：被声线碰到就亮（lit），慢慢暗掉；留一点很淡的记忆（mem），所以最后能看出走过哪里
+const UGN = ugPos.length / 3;
+const ugLit = new Float32Array(UGN), ugMem = new Float32Array(UGN), ugY = new Float32Array(UGN);
+const ugBase = Float32Array.from(ugBaseArr);   // 一直在的亮度（楼梯）
+ugLit.set(ugBase);
+const ugGeo = new THREE.BufferGeometry();
+ugGeo.setAttribute("position", new THREE.Float32BufferAttribute(ugPos, 3));
+ugGeo.setAttribute("amp", new THREE.Float32BufferAttribute(ugAmp, 1));
+const ugLitAttr = new THREE.BufferAttribute(ugLit, 1);
+ugLitAttr.setUsage(THREE.DynamicDrawUsage);
+ugGeo.setAttribute("lit", ugLitAttr);
+const lineShader = (extra, color = "#ffffff") => new THREE.ShaderMaterial({
+  uniforms: { fade: { value: CONFIG.ending.depthFade }, color: { value: new THREE.Color(color) } },
+  vertexShader: `
+    attribute float amp; attribute float lit; uniform float fade; varying float vA;
+    void main() {
+      vA = min(lit, 1.3) * amp * exp(min(position.y, 0.0) / fade);   // 越往下越淡
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `uniform vec3 color; varying float vA; void main() { gl_FragColor = vec4(color, clamp(vA, 0.0, 1.0)); }`,
+  transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, ...extra,
+});
+const ugMesh = new THREE.LineSegments(ugGeo, lineShader());
+ugMesh.frustumCulled = false;
+endScene.add(ugMesh);
+// 按 2 m 一格分好，照亮的时候只看附近几格
+const UG_CELL = 2, ugGrid = new Map();
+const cellKey = (ix, iz) => (ix + 2048) * 4096 + (iz + 2048);
+for (let i = 0; i < UGN; i++) {
+  const x = ugPos[i * 3], z = ugPos[i * 3 + 2];
+  ugY[i] = ugPos[i * 3 + 1];
+  const k = cellKey(Math.floor(x / UG_CELL), Math.floor(z / UG_CELL));
+  if (!ugGrid.has(k)) ugGrid.set(k, []);
+  ugGrid.get(k).push(i);
+}
+// 在 (x, y, z) 附近 R 米照亮：e = 多亮，memK = 留下多少记忆
+function lightAt(x, y, z, e, R, memK) {
+  for (let ix = Math.floor((x - R) / UG_CELL); ix <= Math.floor((x + R) / UG_CELL); ix++) {
+    for (let iz = Math.floor((z - R) / UG_CELL); iz <= Math.floor((z + R) / UG_CELL); iz++) {
+      const arr = ugGrid.get(cellKey(ix, iz));
+      if (!arr) continue;
+      for (const i of arr) {
+        const dx = ugPos[i * 3] - x, dz = ugPos[i * 3 + 2] - z;
+        const dy = Math.max(0, Math.abs(ugY[i] - y) - 2.4) * 0.8;   // 整面墙（地到天花）一起亮
+        const d = Math.sqrt(dx * dx + dz * dz + dy * dy);
+        if (d >= R) continue;
+        const w = e * (1 - d / R);
+        if (w > ugLit[i]) ugLit[i] = w;
+        if (w * memK > ugMem[i]) ugMem[i] = w * memK;
+      }
+    }
+  }
+}
+
+// 墙也按格子分好（声线每一帧只走不到 1 m，只看附近几格的墙）
+const W_CELL = 4;
+const wallGrid = [new Map(), new Map()];   // [普通, 楼梯井]
+[ugWalls, wellWalls].forEach((list, g) => list.forEach((w) => {
+  const L = Math.hypot(w[2] - w[0], w[3] - w[1]), n = Math.max(1, Math.ceil(L / 1));
+  for (let i = 0; i <= n; i++) {
+    const x = w[0] + (w[2] - w[0]) * (i / n), z = w[1] + (w[3] - w[1]) * (i / n);
+    for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+      const k = cellKey(Math.floor(x / W_CELL) + ox, Math.floor(z / W_CELL) + oz);
+      if (!wallGrid[g].has(k)) wallGrid[g].set(k, new Set());
+      wallGrid[g].get(k).add(w);
+    }
+  }
+}));
+// 射线 p + t·d 碰到线段 w 的距离 t（碰不到 = Infinity）
+function segHit(px, pz, dx, dz, w) {
+  const ex = w[2] - w[0], ez = w[3] - w[1];
+  const den = dx * ez - dz * ex;
+  if (Math.abs(den) < 1e-9) return Infinity;
+  const ax = w[0] - px, az = w[1] - pz;
+  const t = (ax * ez - az * ex) / den, u = (ax * dz - az * dx) / den;
+  return u >= 0 && u <= 1 ? t : Infinity;
+}
+
+// ---------------- 声线（像 Dark Echo）----------------
+const RAYMAX = 1600;
+const rays = [];
+let wallStamp = 0;
+const rayPos = new Float32Array(RAYMAX * 6), rayA = new Float32Array(RAYMAX * 2);
+const rayGeo = new THREE.BufferGeometry();
+rayGeo.setAttribute("position", new THREE.BufferAttribute(rayPos, 3).setUsage(THREE.DynamicDrawUsage));
+rayGeo.setAttribute("lit", new THREE.BufferAttribute(rayA, 1).setUsage(THREE.DynamicDrawUsage));
+rayGeo.setAttribute("amp", new THREE.BufferAttribute(new Float32Array(RAYMAX * 2).fill(1), 1));
+const rayMesh = new THREE.LineSegments(rayGeo, lineShader({}, CONFIG.ending.rayColor || "#ffffff"));   // 声线的颜色（用户：试试红色）
+rayMesh.frustumCulled = false;
+endScene.add(rayMesh);
+// 发出 n 条声线：e = 多亮，range = 最多走多远，memK = 留下多少记忆
+//   o（可以不给）：dir / spread = 只往某个方向（度，0 = 东）；sp = 速度倍数；dec = 慢下来（秒）；
+//                   trail = 尾巴多长（米）；glow = 经过的地方也照亮（光束）；fade = 走多远变暗
+function emitRays(p, n, e, range, memK = 0.12, o = {}) {
+  for (let i = 0; i < n && rays.length < RAYMAX; i++) {
+    const a = o.dir !== undefined ? (o.dir + (Math.random() - 0.5) * 2 * (o.spread || 0)) * D : Math.random() * Math.PI * 2;
+    rays.push({ x: p.x, y: p.y + (o.dy0 ? (Math.random() - 0.5) * o.dy0 : 0), z: p.z, dx: Math.cos(a), dz: Math.sin(a), dy: 0, e,
+      left: range * (0.75 + Math.random() * 0.5), tr: 0, g: p.y < -0.5 ? 1 : 0, memK,
+      sp: o.sp || 1, dec: o.dec || 0, trMax: o.trail || 1.6, glow: o.glow || 0, fade: o.fade || 0 });
+  }
+}
+// 一声在空中炸开（玻璃碎）：往四面八方（多半往下、往外），碰到墙、地面、通道天花板都会反弹（stepRays 里）
+function emitBurst(p, n, e, range) {
+  for (let i = 0; i < n && rays.length < RAYMAX; i++) {
+    const v = 0.3 - 1.3 * Math.pow(Math.random(), 0.8), h = Math.sqrt(Math.max(0, 1 - v * v)), a = Math.random() * Math.PI * 2;
+    rays.push({ x: p.x + (Math.random() - 0.5) * 0.6, y: p.y, z: p.z + (Math.random() - 0.5) * 0.6, dx: Math.cos(a) * h, dz: Math.sin(a) * h, dy: v || -0.01, e, left: range * (0.75 + Math.random() * 0.5), tr: 0, g: 0, memK: 0,
+      sp: 1, dec: 0, trMax: 1.6, glow: 0, fade: 0 });
+  }
+}
+function stepRays(dt) {
+  const sp = CONFIG.ending.raySpeed * Math.min(dt, 0.05);
+  for (const r of rays) {
+    if (r.dec) r.sp *= Math.exp(-Math.min(dt, 0.05) / r.dec);   // 慢下来
+    let s = Math.min(sp * (r.sp || 1), r.left);
+    const grid = wallGrid[r.g];
+    const stamp = ++wallStamp;   // 同一面墙这一步只算一次
+    let best = s, bw = null;
+    for (const [x, z] of [[r.x, r.z], [r.x + r.dx * s, r.z + r.dz * s]]) {
+      const cell = grid.get(cellKey(Math.floor(x / W_CELL), Math.floor(z / W_CELL)));
+      if (!cell) continue;
+      for (const w of cell) {
+        if (w._s === stamp) continue;
+        w._s = stamp;
+        const t = segHit(r.x, r.z, r.dx, r.dz, w);
+        if (t > 1e-4 && t < best) { best = t; bw = w; }
+      }
+    }
+    r.x += r.dx * best; r.z += r.dz * best; r.left -= best;
+    r.tr = Math.min(r.tr + best, r.trMax || 1.6);
+    if (r.glow) lightAt(r.x, r.y, r.z, r.e * r.glow, 2.9, 0);   // 光束：经过的通道两边的墙也亮
+    if (r.dy) {
+      // 有上下方向的声线（玻璃碎）：碰到地面、通道的天花板也会反弹，像真的回声
+      r.y += r.dy * best;
+      let rr = Math.hypot(r.x, r.z);
+      // 大厅的开口只有通道那么高（2.8 m）：更高的地方是圆墙，声线弹回来
+      if (r.g === 0 && rr >= 7.95 && rr < 8.6 && r.y > UG.h) {
+        const nx = r.x / rr, nz = r.z / rr, dot = r.dx * nx + r.dz * nz;
+        if (dot > 0) {
+          r.dx -= 2 * dot * nx; r.dz -= 2 * dot * nz;
+          r.x = nx * 7.9; r.z = nz * 7.9; rr = 7.9;
+          lightAt(r.x, r.y, r.z, r.e, CONFIG.ending.hitRadius, 0);
+          r.e *= CONFIG.ending.bounce; r.tr = 0;
+        }
+      }
+      const inHall = rr < 8;
+      if (r.g === 0 && r.dy < 0 && r.y <= 0.15) {
+        if (rr < 4.4) { r.g = 1; }                                   // 掉进中间的楼梯井：接着往下
+        else {
+          r.y = 0.15; r.dy = -r.dy * 0.6;                            // 地面：弹起来（弱一点）
+          lightAt(r.x, 0, r.z, r.e * 0.8, CONFIG.ending.hitRadius, 0);
+          r.e *= 0.85; r.tr = 0;
+        }
+      } else if (r.dy > 0 && r.y >= (inHall ? 9.5 : UG.h - 0.1)) {
+        if (inHall) r.e = 0;                                         // 大厅上面是开的（街上）：声音出去了
+        else { r.y = UG.h - 0.1; r.dy = -r.dy; lightAt(r.x, UG.h, r.z, r.e * 0.8, CONFIG.ending.hitRadius, 0); r.e *= 0.85; r.tr = 0; }   // 通道的天花板
+      } else if (r.g === 1 && r.y < -34) r.e = 0;                     // 井里太深了：听不到了
+    }
+    if (bw) {
+      // 碰到墙：只有碰到的那一小块亮起来（不留下整个框），声线反弹（弱一点）
+      lightAt(r.x, r.y, r.z, r.e, CONFIG.ending.hitRadius, 0);
+      const ex = bw[2] - bw[0], ez = bw[3] - bw[1], L = Math.hypot(ex, ez), nx = -ez / L, nz = ex / L;
+      const dot = r.dx * nx + r.dz * nz;
+      r.dx -= 2 * dot * nx; r.dz -= 2 * dot * nz;
+      r.x += r.dx * 0.01; r.z += r.dz * 0.01;
+      r.e *= CONFIG.ending.bounce;
+      r.tr = 0;
+    }
+    r.e *= Math.exp(-best / (r.fade || CONFIG.ending.rayFade));
+    if (r.dec && r.sp < 0.08) r.e = 0;   // 慢到几乎停下来：消失
+  }
+  for (let i = rays.length - 1; i >= 0; i--) if (rays[i].e < 0.035 || rays[i].left <= 0) rays.splice(i, 1);
+  // 画：每条声线 = 一小段亮线（头亮、尾巴淡）
+  for (let i = 0; i < rays.length; i++) {
+    const r = rays[i], o = i * 6;
+    rayPos[o] = r.x - r.dx * r.tr; rayPos[o + 1] = r.y - r.dy * r.tr; rayPos[o + 2] = r.z - r.dz * r.tr;
+    rayPos[o + 3] = r.x; rayPos[o + 4] = r.y; rayPos[o + 5] = r.z;
+    rayA[i * 2] = 0; rayA[i * 2 + 1] = Math.min(1, r.e * 1.3);
+  }
+  rayGeo.setDrawRange(0, rays.length * 2);
+  rayGeo.attributes.position.needsUpdate = true;
+  rayGeo.attributes.lit.needsUpdate = true;
+}
+function fadeLines(dt) {
+  const k = Math.exp(-dt / CONFIG.ending.glowLife), km = Math.exp(-dt / CONFIG.ending.memLife);
+  for (let i = 0; i < UGN; i++) { ugMem[i] *= km; ugLit[i] = Math.max(ugBase[i], ugMem[i], ugLit[i] * k); }
+  ugLitAttr.needsUpdate = true;
+}
+
+// ---------------- 每种声音：从哪里发出、发多少声线、镜头在哪看 ----------------
+//   at(k) = 声音在哪（k = 开始后几秒，L = 声音多长）；burst = 一下响声发几条声线；flow = 持续的声音每秒发几条
+//   range = 声线最远走多远（再乘上此刻有多响）；eye / look = 镜头（可以跟着 k 变）
+//   synth = 没办法分析声音时，大概的响度节奏 [[第几秒, 多响]]
+const doorPos = v3(Math.cos(21 * D) * 7.3, 7, Math.sin(21 * D) * 7.3);
+// 你站在哪（2026-12-04 用户：像停车场一样站在一个固定的地方，往前、往左、往上、往下看）：
+//   楼梯大厅北边，西边（停车场）和东边（subway）两个路口中间；楼梯在你前面，电梯在你身后
+const UG_STAND = v3(0, 1.6, -5.2);
+function stairWalk(k, L) {
+  // 从门口沿着楼梯绕下来（前 35%）→ 走到中间的楼梯井 → 沿着井里的楼梯一圈圈往下（没有尽头）
+  const s = k / Math.max(1, L);
+  if (s < 0.35) { const f = s / 0.35, a = (25 + 130 * f) * D; return v3(Math.cos(a) * 6.6, 6 - 6 * f + 1.2, Math.sin(a) * 6.6); }
+  const end = v3(Math.cos(155 * D) * 6.6, 1.2, Math.sin(155 * D) * 6.6), entry = v3(0, 1.2, 3.0);
+  if (s < 0.42) return end.lerp(entry, (s - 0.35) / 0.07);
+  const i = ((s - 0.42) / 0.58) * 110, a = 90 * D + i * 13 * D;   // 和井里台阶一样：每级 13°、低 0.2 m
+  return v3(Math.cos(a) * 3.0, -i * 0.2 + 1.2, Math.sin(a) * 3.0);
+}
+const carPath = [v3(-110.5, 5.6, 30), v3(-110.5, 1.2, 1), v3(-110.5, 1.2, -18.75), v3(-100, 1.2, -18.75), v3(-40, 1.2, -18.75)];
+function carAt(k, L) {
+  const lens = []; let tot = 0;
+  for (let i = 0; i < carPath.length - 1; i++) { lens.push(carPath[i].distanceTo(carPath[i + 1])); tot += lens[i]; }
+  let d = THREE.MathUtils.clamp(k / Math.max(1, L * 0.9), 0, 1) * tot;
+  for (let i = 0; i < lens.length; i++) { if (d <= lens[i]) return carPath[i].clone().lerp(carPath[i + 1], d / lens[i]); d -= lens[i]; }
+  return carPath[carPath.length - 1].clone();
+}
+const pulses = (list) => (k) => list.reduce((m, [t, a]) => Math.max(m, k >= t ? a * Math.exp(-(k - t) * 9) : 0), 0);
+const ECHO = {
+  // 玻璃：镜头先贴近楼梯大厅，跟着声音散开慢慢往后、往上拉，最后看到整个地下有多大
+  // 玻璃：站着不动；碎的那一下看着大厅，声音大了以后转向马路对面（东，subway），再转到另一边（西，停车场）—— 两条通道一下子出来
+  //   2026-12-04 用户：玻璃的声音从上面传下来，再散到每条通道里。先抬头看碎的那一下，再跟着声音看过去，稍微拉远
+  glass: { at: () => v3(0, 1.2, 0), burst: 300, range: 220,
+    //   2026-12-04 第三次（用户：光束太极端，按真实的回声来做）：
+    //   玻璃在大厅上方碎掉 → 声音像一个球一样往下、往外炸开 → 碰到大厅的圆墙、地面反弹（照亮墙的上上下下）→
+    //   一部分掉进中间的楼梯井 → 剩下的从大厅的开口漏出去，在通道里地面和天花板之间来回弹着往两边走，越来越弱
+    noOnset: true, minK: 8,
+    custom: (k, S) => {
+      if (!S.fell) { S.fell = true; emitBurst(v3(0, 8.5, 0), 600, 1, 230); }            // 碎的那一下
+      if (k > 0.5 && !S.landed) { S.landed = true; emitBurst(v3(0, 8.5, 0), 200, 0.5, 120); } // 碎片落下来的第二声（小一点）
+      // 2026-12-04 用户：声音一直在大厅里打转，到不了两边的隧道 → 不那么贴现实：一部分声音落地以后顺着两边的隧道走出去
+      if (k > 0.4 && !S.tunnels) {
+        S.tunnels = true;
+        const o = { spread: 14, fade: 130, glow: 0.3, dy0: 1.6 };
+        emitRays(v3(0, 1.4, 0), 170, 0.9, 115, 0, { ...o, dir: 0 });     // 东：subway → 马路对面
+        emitRays(v3(0, 1.4, 0), 170, 0.9, 115, 0, { ...o, dir: 180 });   // 西：通道 → 停车场
+      }
+    },
+    eye: (k) => UG_STAND.clone().lerp(v3(0, 5, -13), THREE.MathUtils.smootherstep(k, 1.2, 3.0)),
+    look: (k) => {
+      const sm = THREE.MathUtils.smootherstep;
+      const p = v3(0, 8.5, 0.5).lerp(v3(0, 0, 0), sm(k, 0.25, 1.2));         // 抬头看碎 → 看着声音落到地上
+      p.lerp(v3(40, 1, 0), sm(k, 1.4, 2.6));                                 // 声音传出去：看向马路对面
+      return p.lerp(v3(-50, 1, -1), sm(k, 3.6, 4.8));                        // 再看另一边的停车场
+    },
+    synth: pulses([[0.05, 1], [0.45, 0.6], [1.0, 0.45], [1.7, 0.3]]) },
+  // 门：抬头看楼梯顶上街上的门
+  door: { at: () => doorPos, burst: 320, range: 70, eye: () => UG_STAND, look: () => doorPos.clone().setY(5.5),
+    synth: pulses([[0.1, 0.9], [0.7, 0.5], [1.5, 0.4]]) },
+  // 脚步：视线跟着脚步，从门口沿楼梯下来，再往下看进中间的楼梯井（走到栏杆边往下看）
+  //   走到井里以后：镜头抬高、往后拉，从上面往下看进楼梯井（像用户画的 staircase），看着脚步一圈圈往下走远
+  steps: { at: stairWalk, burst: 200, range: 40,
+    eye: (k, L) => UG_STAND.clone().lerp(v3(0.3, 9, -6.8), THREE.MathUtils.smootherstep(k / Math.max(1, L), 0.33, 0.5)),
+    look: (k, L) => { const p = stairWalk(k, L), s = k / Math.max(1, L); return s < 0.4 ? p : v3(0, Math.min(-4, p.y - 4), 0.3); },
+    synth: (k) => (k % 0.5 < 0.06 ? 0.6 : 0.05) },   // 一步一步
+  // 电梯：转身看身后的通道，尽头是电梯
+  lift: { at: () => v3(0, 1.2, -25.4), burst: 260, range: 80, eye: () => UG_STAND, look: () => v3(0, 1.3, -27),
+    synth: pulses([[0.2, 0.85], [1.2, 0.6], [2.3, 0.55], [3.4, 0.45]]),
+    extra: (k) => lightAt(0, -k * 5, -27.5, 0.55, 3, 0) },   // 电梯往下：井里一层一层亮下去，看不到底
+  bus: { at: (k) => v3(9 + k * 7.5, 2.4, 0), burst: 70, flow: 150, range: 70, eye: () => v3(9.5, 1.6, 0), look: () => v3(60, 1.3, 0),
+    synth: (k) => 0.25 + 0.55 * Math.sin(Math.min(1, k / 6.5) * Math.PI) },
+  // 车：你像一个人站在停车场里（固定不动），看着车从坡道开下来、从你面前开过去（头跟着车稍微转一点）
+  car: { at: carAt, burst: 90, flow: 170, range: 95, grow: true, eye: () => v3(-84, 1.6, -31),
+    look: (k, L) => v3(-107, 1.4, -2).lerp(carAt(k, L).setY(1.3), 0.35),
+    synth: (k) => 0.2 + 0.6 * Math.min(1, k / 6) },
+};
+
+// ---------------- 声音 ----------------
+//   地下的回声：干声 + 长长的回声（自己做的混响）；每个声音还接一个分析器（AnalyserNode），读它此刻有多响
+let endAudio = null;
+function endAudioInit() {
+  if (endAudio !== null) return endAudio;
+  endAudio = false;
+  try {
+    const ctx = amb ? amb.ctx : new (window.AudioContext || window.webkitAudioContext)();
+    ctx.resume();
+    const c = CONFIG.ending;
+    const out = ctx.createGain(); out.gain.value = c.volume; out.connect(ctx.destination);
+    const input = ctx.createGain();
+    const dry = ctx.createGain(); dry.gain.value = 0.75;
+    const wet = ctx.createGain(); wet.gain.value = c.wet;
+    const conv = ctx.createConvolver();
+    const len = Math.floor(ctx.sampleRate * c.reverb), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    conv.buffer = ir;
+    const send = ctx.createBiquadFilter(); send.type = "lowpass"; send.frequency.value = 2400;
+    input.connect(dry).connect(out);
+    input.connect(send);
+    send.connect(conv).connect(wet).connect(out);
+    endAudio = { ctx, input, send, out };
+  } catch (e) { console.warn("ending audio:", e.message); }
+  return endAudio;
+}
+// 先把要用的声音载入（按 ENTER 的时候）
+function endPreload() {
+  endAudioInit();
+  for (const kind of new Set(ending.list)) {
+    const s = CONFIG.ending.sounds[kind];
+    if (!s || !s.src || ending.els[kind]) continue;
+    const el = new Audio(s.src);
+    el.preload = "auto";
+    ending.els[kind] = el;
+  }
+}
+// 公交：还没有录音 → 头顶压过去的低沉轰鸣（噪声 + 很低的嗡嗡，慢慢变大再变小）
+function busRumble(len, dest) {
+  const ctx = endAudio.ctx, T = ctx.currentTime;
+  const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), ch = buf.getChannelData(0);
+  for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+  const n = ctx.createBufferSource(); n.buffer = buf; n.loop = true;
+  const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = 1.2;
+  lp.frequency.setValueAtTime(110, T); lp.frequency.linearRampToValueAtTime(260, T + len * 0.45); lp.frequency.linearRampToValueAtTime(90, T + len);
+  const o = ctx.createOscillator(); o.type = "sine"; o.frequency.setValueAtTime(38, T); o.frequency.linearRampToValueAtTime(46, T + len * 0.45); o.frequency.linearRampToValueAtTime(34, T + len);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, T); g.gain.linearRampToValueAtTime(1.1, T + len * 0.45); g.gain.linearRampToValueAtTime(0, T + len);
+  const go = ctx.createGain(); go.gain.value = 0.6;
+  n.connect(lp).connect(g); o.connect(go).connect(g); g.connect(dest);
+  n.start(T); o.start(T); n.stop(T + len + 0.1); o.stop(T + len + 0.1);
+}
+// 放一个声音：返回 { an 分析器（没有就 null）}
+function endPlay(kind, len) {
+  const A = endAudio, s = CONFIG.ending.sounds[kind], el = ending.els[kind];
+  const play = { an: null, data: null, el: null, end: now() + len };
+  let node = null;
+  if (A) {
+    const ctx = A.ctx, T = ctx.currentTime;
+    node = ctx.createGain();
+    node.connect(A.input);
+    // Mini：越来越大、越来越空（回声越来越多）
+    if (ECHO[kind].grow) {
+      node.gain.setValueAtTime(0.35, T); node.gain.linearRampToValueAtTime(1.3, T + len);
+      const more = ctx.createGain(); more.gain.setValueAtTime(0.1, T); more.gain.linearRampToValueAtTime(1.6, T + len);
+      node.connect(more).connect(A.send);
+    }
+    play.an = ctx.createAnalyser(); play.an.fftSize = 1024;
+    play.data = new Float32Array(play.an.fftSize);
+    node.connect(play.an);
+  }
+  if (kind === "bus" && !s.src) { if (A) busRumble(len, node); }
+  else if (el) {
+    if (A) { if (!el._src) el._src = A.ctx.createMediaElementSource(el); else el._src.disconnect(); el._src.connect(node); }
+    try { el.currentTime = s.from || 0; } catch (e) { /* 还没载入 */ }
+    el.volume = 1;
+    el.play().catch(() => {});
+    play.el = el;
+  }
+  ending.playing.push(play);
+  return play;
+}
+// 这个声音放多久（文件比设定的短就按文件的长度）
+function endLen(kind) {
+  const s = CONFIG.ending.sounds[kind], el = ending.els[kind];
+  let len = s.len;
+  if (el && isFinite(el.duration) && el.duration > 0) len = Math.min(len, el.duration - (s.from || 0));
+  return Math.max(2, len);
+}
+// 此刻有多响（0~1）：有分析器就真的读，没有就按 synth 的节奏
+function loudness(S, k) {
+  const p = S.play;
+  if (p && p.an && endAudio && endAudio.ctx.state === "running") {
+    p.an.getFloatTimeDomainData(p.data);
+    let sum = 0;
+    for (let i = 0; i < p.data.length; i++) sum += p.data[i] * p.data[i];
+    return Math.min(1, Math.sqrt(sum / p.data.length) * 4.5);
+  }
+  return ECHO[S.kind].synth(k);
+}
+
+// ---------------- 流程 ----------------
+// 每一帧（街上）：拼完了、没有效果在放 → 等 wait 秒 → 出现入口
+function checkEnding(dt) {
+  if (ending.phase || !started || !edgeFound || !edgeFound.length) return;
+  const complete = edgeFound.every((x) => x);
+  const busy = cine || slope || stairs.cam || (stairs.t0 !== null && !stairs.ended) || hist.t0 !== null || plank.t0 !== null ||
+    lift.t0 !== null || walker || trip.phase || glow.k > 0 || (guide && guide.on);
+  ending.ready = complete && !busy ? ending.ready + dt : 0;
+  if (ending.ready >= CONFIG.ending.wait) {
+    ending.phase = "offer";
+    enterBtn.classList.add("shown");
+  }
+}
+
+function enterUnderground() {
+  if (ending.phase && ending.phase !== "offer") return;
+  ending.phase = "approach";
+  ending.t0 = now();
+  ending.list = endLog.slice();
+  enterBtn.classList.remove("shown");
+  dragging = false; velocity = pitchVelocity = 0;
+  tip.m = null;
+  document.body.classList.add("ending");
+  // 从哪里出发：现在镜头的位置和方向
+  ending.from = { p: camera.position.clone(), ry: camera.rotation.y, rx: camera.rotation.x };
+  endPreload();
+  prepRewind();
+}
+
+// ---------------- 倒放 ----------------
+//   走到楼中央以后：楼一块块飞回去（后拼的先走），一直到楼没了；
+//   同时这一局听到过的声音倒着、加速一起放（像磁带倒带）
+const rewindBufs = [];
+function prepRewind() {
+  const A = endAudio;
+  if (!A) return;
+  const kinds = [...new Set(ending.list.slice().reverse())];   // 后听到的先倒
+  for (const kind of kinds) {
+    const s = CONFIG.ending.sounds[kind];
+    if (!s || !s.src) continue;
+    fetch(s.src).then((r) => r.arrayBuffer()).then((ab) => A.ctx.decodeAudioData(ab)).then((buf) => {
+      const sr = buf.sampleRate, a = Math.floor((s.from || 0) * sr), b = Math.min(buf.length, a + Math.floor(s.len * sr));
+      const out = A.ctx.createBuffer(buf.numberOfChannels, b - a, sr);
+      for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+        const src = buf.getChannelData(ch), dst = out.getChannelData(ch);
+        for (let i = 0; i < b - a; i++) dst[i] = src[b - 1 - i];   // 倒过来
+      }
+      rewindBufs.push({ buf: out, order: kinds.indexOf(kind) });
+    }).catch(() => {});
+  }
+}
+function startRewind(dur) {
+  const t = now(), n = fragments.length, each = CONFIG.ending.rewindEach;
+  // 后拼的先飞走；每块慢慢沿原来的路线飞回它来的那块玻璃
+  fragments.forEach((f, i) => { const r = (n - 1 - i) / Math.max(1, n - 1); f.rw = t + Math.pow(r, 0.85) * Math.max(0.5, dur - each); });
+  // 挑几块来看着它飞回去（用户：往上、往左、往右看）：把这段时间分成几段，每段挑一块最高（楼顶）或最靠边（侧面）的
+  ending.watch = [];
+  const span = Math.max(0.5, dur - each), parts = CONFIG.ending.watchCount;
+  for (let w = 0; w < parts; w++) {
+    const a = t + (w / parts) * span, b = t + ((w + 1) / parts) * span;
+    let best = null, bestV = -1e9;
+    for (const f of fragments) {
+      if (!f.mid || f.rw < a || f.rw >= b) continue;
+      const v = (w % 2 === 0 ? f.mid.y * 1.2 : Math.abs(f.mid.x)) + Math.random() * 2;   // 轮流：楼顶的、侧面的
+      if (v > bestV) { bestV = v; best = f; }
+    }
+    if (best) ending.watch.push(best);
+  }
+  const A = endAudio, c = CONFIG.ending;
+  if (!A) return;
+  const T = A.ctx.currentTime;
+  rewindBufs.sort((a, b) => a.order - b.order).forEach((r, i, arr) => {
+    const src = A.ctx.createBufferSource();
+    src.buffer = r.buf;
+    src.playbackRate.value = c.rewindRate;
+    const at = T + (i / Math.max(1, arr.length)) * dur * 0.7, L = Math.min(r.buf.duration / c.rewindRate, dur);
+    const g = A.ctx.createGain();
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.9, at + 0.15);
+    g.gain.setValueAtTime(0.9, Math.max(at + 0.15, at + L - 0.3)); g.gain.linearRampToValueAtTime(0, at + L);
+    src.connect(g).connect(A.input);
+    src.start(at); src.stop(at + L + 0.05);
+  });
+}
+
+// 进场的几步（还在街上画）：走到楼的正中央 → 抬头看楼顶 → 翻过来 → 变黑
+//   每一帧在 tick 里调用，算好 ending.cam（镜头的位置和角度），tick 用它盖掉平常的镜头
+function updateEndingIntro(t) {
+  const c = CONFIG.ending, F = ending.from, s = t - ending.t0;
+  if (amb) amb.master.gain.setTargetAtTime(0, amb.ctx.currentTime, 1.2);   // 街上的声音慢慢没了
+  const target = v3(buildingPos.x, buildingPos.y + CONFIG.eyeHeight, buildingPos.z);
+  const sm = THREE.MathUtils.smootherstep;
+  // 2026-12-04 第三版（用户：倒放 + 翻转太怪）：
+  //   一直面向你画的街景，往后退进楼的正中央 → 从楼里看着街景，碎片一块块飞回街上的窗子里 →
+  //   整个人看着街景往下沉 → 全黑 → 开始
+  // 第五版（用户：倒退着进去不知道自己进了楼）：
+  //   ① 转身面向楼，看着楼走到正中间 → ② 在里面转过来，看街（站着的正常高度）→
+  //   ③ 楼的线沿原来飞来的路线慢慢飞回去、贴回玻璃里，灰掉的玻璃重新亮起来 → ④ 看着街往下沉 → 全黑
+  const dx = target.x - F.p.x, dz = target.z - F.p.z;
+  let ryB = Math.atan2(-dx, -dz);
+  ryB = F.ry + Math.atan2(Math.sin(ryB - F.ry), Math.cos(ryB - F.ry));   // 面向楼（转近的那一边）
+  const ryS = ryB + Math.atan2(Math.sin(-ryB), Math.cos(-ryB));          // 再转过来面向街景
+  const T1 = c.approach, T2 = T1 + c.turnBack, T3 = T2 + c.rewind, T4 = T3 + c.descend;
+  const face = sm(s, 0, T1 * 0.4), go = sm(s, T1 * 0.2, T1), back = sm(s, T1, T2), rise = sm(s, T1 * 0.5, T2);
+  const sink = Math.pow(THREE.MathUtils.clamp((s - T3) / c.descend, 0, 1), 1.6);
+  if (s >= T2 - 0.3 && !ending.rewound) { ending.rewound = true; startRewind(c.rewind); }
+  const pos = F.p.clone().lerp(target, go).add(v3(0, c.raise * rise - c.sink * sink, 0));
+  const ryBase = F.ry + (ryB - F.ry) * face + (ryS - ryB) * back, rxBase = F.rx + (pitchBase - F.rx) * face;
+  // 飞回去的时候：头跟着挑出来的那一块转（往上看楼顶的、往左右看侧面的），沉下去之前转回来看街
+  const L = ending.look || (ending.look = { y: 0, p: 0, t: t });
+  const step = Math.min(0.1, Math.max(0, t - L.t)); L.t = t;
+  let wy = 0, wp = 0;
+  if (s > T2 && s < T3 + 0.3 && ending.watch) {
+    const each = c.rewindEach;
+    const f = ending.watch.find((x) => t >= x.rw - 0.4 && t <= x.rw + each);
+    if (f) {
+      const P = f.mid.clone().multiplyScalar(f.obj.scale.x).add(f.obj.position).sub(pos);
+      wy = THREE.MathUtils.clamp(Math.atan2(Math.sin(Math.atan2(-P.x, -P.z) - ryBase), Math.cos(Math.atan2(-P.x, -P.z) - ryBase)), -1.4, 1.4);
+      wp = THREE.MathUtils.clamp(Math.atan2(P.y, Math.hypot(P.x, P.z)) - rxBase, -0.2, 1.0);
+    }
+  }
+  const a = Math.min(1, step * 2.2);
+  L.y += (wy - L.y) * a; L.p += (wp - L.p) * a;
+  ending.cam = { p: pos, ry: ryBase + L.y, rx: rxBase + L.p, rz: 0 };
+  if (s >= T4 - c.fade && !blackout.classList.contains("on")) {   // 沉到最后慢慢变黑
+    blackout.style.transitionDuration = `${c.fade}s`;
+    blackout.classList.add("on");
+  }
+  if (s >= T4 + 0.2) {
+    ending.phase = "dark";
+    ending.t0 = t;
+    ending.cam = null;
+    endCam.position.copy(UG_STAND);
+    ending.yaw = 0; ending.pitch = -0.2;
+  }
+}
+
+// 每一帧（翻过来以后，只画地下）
+function updateEnding(t, dt) {
+  const c = CONFIG.ending;
+  if (blackout.classList.contains("on")) { blackout.style.transitionDuration = "0s"; blackout.classList.remove("on"); }
+  if (amb) amb.master.gain.setTargetAtTime(0, amb.ctx.currentTime, 0.5);
+
+  // 下一个声音
+  const startStep = (start) => {
+    ending.i++;
+    if (ending.i >= ending.list.length) { ending.phase = "outro"; ending.t0 = start; ending.step = null; return; }
+    const kind = ending.list[ending.i];
+    const len = endLen(kind);
+    ending.step = { kind, at: start + c.turn, len, played: false, slow: 0, last: -9, acc: 0, play: null };
+  };
+  if (ending.phase === "dark" && t - ending.t0 >= c.dark) { ending.phase = "play"; ending.i = -1; startStep(t); }
+  const S = ending.step;
+  if (ending.phase === "play" && S) {
+    const E = ECHO[S.kind];
+    if (!S.played && t >= S.at) {
+      S.played = true; S.t0 = t;
+      S.play = endPlay(S.kind, S.len);
+    }
+    if (S.played) {
+      const k = t - S.t0;
+      if (E.custom) E.custom(k, S);   // 自己安排的（玻璃：掉下来 → 散开 → 两道光束），不受声音长短限制
+      if (k <= S.len) {
+        // 声音有多响 → 发多少声线、走多远
+        const lvl = loudness(S, k), p = E.at(k, S.len);
+        const onset = lvl > 0.06 && lvl > S.slow * 1.45 + 0.03 && t - S.last > 0.13;
+        if ((onset && !E.noOnset && (!E.custom || S.landed)) || (k === 0 && !E.custom)) {
+          S.last = t;
+          emitRays(p, Math.round(Math.max(16, E.burst * Math.min(1, lvl * 1.2))), THREE.MathUtils.clamp(0.4 + lvl * 0.8, 0, 1), E.range * (0.45 + 0.55 * lvl), E.memK);
+        }
+        if (E.flow) {
+          S.acc += E.flow * lvl * dt;
+          const n = Math.floor(S.acc);
+          if (n) { S.acc -= n; emitRays(p, n, 0.3 + lvl * 0.6, E.range * (0.4 + 0.6 * lvl), E.memK); }
+        }
+        S.slow += (lvl - S.slow) * Math.min(1, dt * 2.5);
+        if (E.extra) E.extra(k);
+      }
+      // 声音放完 + 声线差不多都没了 → 下一个
+      const minK = Math.max(S.len, c.minEcho, E.minK || 0);   // E.minK：这个声音的画面至少要多久（玻璃的光束要走完）
+      if (k > minK && (rays.length < 25 || k > minK + c.maxTail)) startStep(t + c.gap);
+    }
+  }
+  if (ending.phase === "outro" && t - ending.t0 >= c.endHold && rays.length < 10) {
+    ending.phase = "thanks";
+    thanksEl.classList.add("shown");
+  }
+
+  // 声音到时间就淡掉
+  for (const p of ending.playing) {
+    if (!p.el) continue;
+    const left = p.end - t;
+    p.el.volume = THREE.MathUtils.clamp(left / 1.2, 0, 1);
+    if (left <= 0) p.el.pause();
+  }
+  ending.playing = ending.playing.filter((p) => p.end > t);
+
+  stepRays(dt);
+  fadeLines(dt);
+
+  // 镜头：在黑里慢慢飞到这个声音的位置看
+  const cur = ending.step;
+  if (cur) {
+    const E = ECHO[cur.kind], k = cur.played ? t - cur.t0 : 0;
+    const a = Math.min(1, dt * (cur.played ? 1.6 : 2.0));
+    endCam.position.lerp(E.eye(k, cur.len), a);
+    // 像人转头：按左右 / 上下的角度慢慢转过去（转近的那一边）
+    const d = E.look(k, cur.len).sub(endCam.position);
+    const wy = Math.atan2(-d.x, -d.z), wp = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    ending.yaw += Math.atan2(Math.sin(wy - ending.yaw), Math.cos(wy - ending.yaw)) * a;
+    ending.pitch += (THREE.MathUtils.clamp(wp, -1.45, 1.3) - ending.pitch) * a;
+  }
+  endCam.rotation.set(ending.pitch || 0, ending.yaw || 0, 0, "YXZ");
+  endCam.aspect = innerWidth / innerHeight;
+  endCam.updateProjectionMatrix();
+  renderer.setRenderTarget(null);
+  renderer.render(endScene, endCam);
+  // 线稍微粗一点（用户：细线容易混在一起）：错开不到 1 个像素再画一遍，叠起来
+  if (c.thick > 0) {
+    const w = innerWidth, h = innerHeight;
+    renderer.autoClear = false;
+    endCam.setViewOffset(w, h, c.thick, c.thick * 0.6, w, h);
+    renderer.render(endScene, endCam);
+    endCam.clearViewOffset();
+    renderer.autoClear = true;
+  }
+}
+
+
 // 视角：刚好看到整张画的高度。画里的地平线（= 眼睛高度）不在正中，所以平常稍微低头一点
 let pitchBase = 0;
 let baseFov = 60;   // 不放大时的视野（度）
@@ -4524,7 +5403,7 @@ let dragging = false, lastX = 0, lastY = 0, velocity = 0, pitchVelocity = 0, dow
 
 stage.addEventListener("pointerdown", (e) => {
   if (trip.phase) { downX = e.clientX; downY = e.clientY; trip.drag = { x: e.clientX, y: e.clientY }; return; } // 月亮之旅：拖 = 转头看，点 = 点月亮 / 镜子
-  if (!started || cine) return;      // 镜头在自动转的时候不能拖
+  if (!started || cine || (ending.phase && ending.phase !== "offer")) return;      // 镜头在自动转的时候 / 大结局不能拖
   if (!tip.finger) tip.m = null;     // 拖动的时候不显示玻璃旁边的小字
   dragging = true;
   lastX = downX = e.clientX;
@@ -4641,7 +5520,7 @@ async function begin(withCamera) {
     statusEl.textContent = "loading face and hand tracking…";
     await (trackerReady || (trackerReady = initTracker()));   // 看说明的时候已经在载入了
     usingCamera = true;
-    camOffBtn?.classList.add("shown");   // 右下角：随时可以关掉摄像头
+    setCamButton(true);   // 右下角：随时可以关掉摄像头（关掉以后可以再打开）
     statusEl.textContent = "";
     go("camera", 600);
   } catch (err) {
@@ -4673,7 +5552,7 @@ function cameraOff() {
   stopCamera();
   turnRate = walkRate = 0; headYTarget = 0;
   hand.seen = false; hand.fake = false;
-  camOffBtn.classList.remove("shown");
+  setCamButton(false);   // 按钮还在，变成 CAMERA ON（随时可以再打开）
   if (guide.on && guide.mode === "camera") {
     const G = CONFIG.guide;
     const map = { time: 0, turn: 1, walk: 1, click: 2, end: 3 }; // 摄像头那一句 → 鼠标那一句
@@ -4685,7 +5564,39 @@ function cameraOff() {
   }
   centerMsg(CONFIG.msg.cameraOff, 2.4);
 }
-camOffBtn?.addEventListener("click", cameraOff);
+// 关掉以后再打开（2026-12-04 用户：关了没有再开的选项）
+let camBusy = false;
+async function cameraOn() {
+  if (usingCamera || camBusy) return;
+  camBusy = true;
+  camOffBtn.querySelector("span").textContent = "…";
+  try {
+    await initCamera();
+    await (trackerReady || (trackerReady = initTracker()));
+    center = null;                 // 下一次看到脸时重新校准"正中"
+    euroX.reset(); euroY.reset();
+    turnRate = walkRate = 0;
+    usingCamera = true;
+    setCamButton(true);
+    centerMsg(CONFIG.msg.cameraOn, 2.4);
+  } catch (err) {
+    console.warn(err);
+    stopCamera();
+    setCamButton(false);
+    centerMsg(CONFIG.msg.cameraFail, 2.4);
+  }
+  camBusy = false;
+}
+// 右下角按钮：开着 = CAMERA OFF（点了关掉），关着 = CAMERA ON（点了打开）
+function setCamButton(on) {
+  if (!camOffBtn) return;
+  camOffBtn.classList.add("shown");
+  camOffBtn.classList.toggle("off", !on);
+  camOffBtn.querySelector("span").textContent = on ? "CAMERA OFF" : "CAMERA ON";
+  const tip = on ? "Switch the camera off and use the mouse" : "Switch the camera back on";
+  camOffBtn.title = tip; camOffBtn.setAttribute("aria-label", tip);
+}
+camOffBtn?.addEventListener("click", () => (usingCamera ? cameraOff() : cameraOn()));
 
 async function initCamera() {
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -4744,10 +5655,13 @@ function track() {
   const lm = res.faceLandmarks[0];
   if (!lm) { turnRate = walkRate = 0; headYTarget = 0; return; } // 没看到脸就停住
 
-  raw = readHead(lm);
-  rawWidth = Math.abs(lm[454].x - lm[234].x); // 脸的宽度：越靠近屏幕越宽
+  // 防抖（2026-12-04 用户：抬头低头 + 左右的时候画面很抖）：脸上的点每帧都在轻轻跳，
+  //   用 One Euro 滤波——头几乎不动 / 慢慢动时平滑得很强，头动得快时平滑自动变少（不会慢半拍）
+  const ts = performance.now() / 1000;
+  raw = euroX.filter(readHead(lm), ts);
+  rawWidth = Math.abs(lm[454].x - lm[234].x); // 脸的宽度：越靠近屏幕越宽（不过滤：用户试过，过滤以后前后靠近反应不对，改回原来的）
   // 鼻尖在额头（10）和下巴（152）之间的位置：仰头时鼻尖往上（变小），低头时往下（变大）
-  rawY = (lm[1].y - lm[10].y) / Math.max(1e-3, lm[152].y - lm[10].y);
+  rawY = euroY.filter((lm[1].y - lm[10].y) / Math.max(1e-3, lm[152].y - lm[10].y), ts);
   if (center === null) calibrate();           // 第一次看到脸时自动校准
 
   // 左右 → 转身的速度：摄像头画面没镜像，你往左，鼻子在画面里往右，所以取负号
@@ -4767,8 +5681,29 @@ function track() {
   let y = (centerY - rawY) * CONFIG.pitchSensitivity;
   y = Math.sign(y) * Math.max(0, Math.abs(y) - CONFIG.pitchDeadzone) / (1 - CONFIG.pitchDeadzone);
   if (CONFIG.pitchHeadInvert) y = -y;
+  // 头在明显左右转的时候，上下的反应弱一点（转头时鼻尖的上下位置也会跟着变，两个一起动最抖）
+  y *= 1 - CONFIG.pitchWhileTurning * Math.min(1, Math.abs(turnRate));
   if (!hand.dwellOn) headYTarget = THREE.MathUtils.clamp(y, -1, 1); // 手指正在"点"的时候不动
 }
+
+// One Euro 滤波（Casiez 2012）：minCutoff 越小，不动时越稳；beta 越大，动得快时跟得越紧
+function oneEuro(minCutoff, beta) {
+  let x = null, dx = 0, lastT = 0;
+  const alpha = (cutoff, dt) => 1 / (1 + 1 / (2 * Math.PI * cutoff * dt));
+  return {
+    filter(v, t) {
+      if (x === null) { x = v; lastT = t; return v; }
+      const dt = Math.max(1e-3, t - lastT); lastT = t;
+      const d = (v - x) / dt;
+      dx += alpha(1, dt) * (d - dx);
+      x += alpha(minCutoff + beta * Math.abs(dx), dt) * (v - x);
+      return x;
+    },
+    reset() { x = null; dx = 0; },
+  };
+}
+const euroX = oneEuro(CONFIG.headFilter[0], CONFIG.headFilter[1]);
+const euroY = oneEuro(CONFIG.pitchFilter[0], CONFIG.pitchFilter[1]);
 
 // ------------------------------------------------------
 // 手：伸出一根食指 → 光标；光标停在反射面上 dwell 秒 → 点一下
@@ -4844,7 +5779,7 @@ function trackHand() {
 }
 
 function updateHand(dt) {
-  const show = (usingCamera || hand.fake) && hand.seen && started;
+  const show = !!((usingCamera || hand.fake) && hand.seen && started); // !!：不然 undefined 会让 toggle 每帧切换
   handCursor.classList.toggle("shown", show);
   if (!show) {
     hand.dwellOn = null; hand.dwellT = 0; ringEl.style.strokeDashoffset = RING;
@@ -4857,10 +5792,12 @@ function updateHand(dt) {
 
   // 光标下面是哪块玻璃；镜头在自动转的时候不算
   const at = { clientX: hand.x, clientY: hand.y };
-  const m = overFinish(hand.x, hand.y) ? "finish"            // 历史木板上的 FINISH
+  const eb = overEndButton(hand.x, hand.y);                  // 结局的按钮：ENTER THE UNDERGROUND / START AGAIN
+  const m = eb ? eb : ending.phase && ending.phase !== "offer" ? null
+    : overFinish(hand.x, hand.y) ? "finish"            // 历史木板上的 FINISH
     : trip.phase ? tripUnder(at) : cine || slope ? null : moonUnder(at) ? moon : glassUnder(at);
   handCursor.classList.toggle("over", !!m);
-  if (!trip.phase) setTip(m, hand.x, hand.y, true);      // D：玻璃旁边的小字
+  if (!trip.phase && !eb && !ending.phase) setTip(m, hand.x, hand.y, true);      // D：玻璃旁边的小字
   if (m !== hand.locked) hand.locked = null;        // 离开刚点过的玻璃，才能再点它
   if (m && m !== hand.locked) {
     if (m !== hand.dwellOn) { hand.dwellOn = m; hand.dwellT = 0; }
@@ -4870,6 +5807,8 @@ function updateHand(dt) {
       hand.dwellOn = null;
       hand.dwellT = 0;
       if (m === "finish") finishHistory();
+      else if (m === "enter") enterUnderground();
+      else if (m === "again") location.reload();
       else if (typeof m === "string") tripClick(m);  // 月亮之旅里的月亮 / 月坑镜子
       else if (m === moon) moonClick();
       else clickGlass(m);
@@ -4945,6 +5884,13 @@ window.addEventListener("keydown", (e) => {
   if (k === "d") debug.classList.toggle("hidden");
   if (k === "c") calibrate();                                // 重新校准头的中心
   if (k === "b") showBuilding = !showBuilding;               // 直接显示楼（检查用）
+  // E：直接出大结局的入口（不用拼完；这一局还没触发过声音的话，用全部 6 种声音试）
+  if (k === "e" && !ending.phase) {
+    if (!endLog.length) endLog.push("glass", "door", "steps", "car", "lift", "glass");
+    // 楼还没拼完：先把楼拼完整（分成很多块、从各块玻璃来的），这样才看得到大结局里楼飞回玻璃
+    if (edgeFound && !edgeFound.every((x) => x)) carpark.revealAll(20);
+    ending.phase = "offer"; enterBtn.classList.add("shown");
+  }
   if (k === "r") { yawTarget = pitchTarget = 0; velocity = pitchVelocity = 0; walkTarget.set(0, 0, 0); zoomTarget = 1; } // 回到起点
   // 检查动画用（不用点够次数）：1 = 公交开走，2 = Mini 开进入口，3 = 人走进框
   if (k === "1") { hideMirror("bus"); driveAway("bus"); }
@@ -4969,8 +5915,21 @@ window.addEventListener("keydown", (e) => {
 //   carpark.seenFrom("lamp1", x, z) = 站在 (x, z) 时，这面镜子里能看到几条边
 window.carpark = {
   reveal: (name) => { const m = mirrors.find((x) => x.name === name) || mirrors[0]; if (m) reveal(m); },
-  revealAll: () => {
+  // revealAll(n)：分成 n 块、从各块玻璃飞来（像真的玩过一样，检查大结局的倒放用）
+  revealAll: (n) => {
     if (!edges) return;
+    if (n > 1) {
+      const per = Math.ceil(edges.length / 6 / n), ms = mirrors.filter((m) => m.pos);
+      for (let i = 0; i < n; i++) {
+        const part = edges.slice(i * per * 6, (i + 1) * per * 6).map((v, j) => v - buildingPos.getComponent(j % 3));
+        if (!part.length) break;
+        launchFragment(part, ms[i % ms.length].pos);
+        fragments[fragments.length - 1].start = now() - 100;
+      }
+      cine = null;
+      edgeFound.fill(1);
+      return;
+    }
     const local = edges.map((v, i) => v - buildingPos.getComponent(i % 3));
     const mat = new THREE.LineBasicMaterial({ color: CONFIG.playLine, transparent: true, opacity: 0 });
     const g = new THREE.BufferGeometry();
@@ -5046,6 +6005,11 @@ window.carpark = {
     camera.position.copy(keep);
     return s;
   },
+  // 大结局：现在在哪一步、记下来的声音顺序；enter() = 点 ENTER THE UNDERGROUND
+  ending: () => ({ phase: ending.phase, log: endLog.slice(), i: ending.i, step: ending.step && ending.step.kind,
+    rays: rays.length, lines: UGN, cam: endCam.position.toArray().map((v) => +v.toFixed(1)) }),
+  enter: (only) => { if (edgeFound && !edgeFound.every((x) => x)) carpark.revealAll(20);
+    if (only) { endLog.length = 0; endLog.push(...[].concat(only)); } if (!endLog.length) endLog.push("glass", "door", "steps", "car", "lift", "glass"); if (!ending.phase) ending.phase = "offer"; enterUnderground(); },
   busy: () => !!(cine || slope || stairs.cam || (stairs.t0 !== null && !stairs.ended) || hist.t0 !== null || plank.t0 !== null || lift.t0 !== null || walker),
   summary: () => ({
     found: +(edgeFound.filter((x) => x).length / edgeFound.length * 100).toFixed(1),
@@ -5114,6 +6078,7 @@ const simPlay = document.getElementById("simPlay");
 const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.floor(m % 60)).padStart(2, "0")}`;
 
 function setSim(on, time, weather) {
+  if (trip.active || trip.phase) return; // 月亮之旅中不能改天气
   env.sim = on;
   if (time) { const [h, mm] = time.split(":").map(Number); env.simMinutes = h * 60 + (mm || 0); }
   else if (on && !time) env.simMinutes = env.minutes; // 打开时从现在的真实时间开始
@@ -5154,6 +6119,9 @@ function tick(dt) {
     }
   }
   updateHand(dt);
+  // 大结局：翻过来以后只画地下（黑暗 + 声音的线）
+  if (["dark", "play", "outro", "thanks"].includes(ending.phase)) { updateEnding(t, dt); return; }
+  checkEnding(dt);
   updateTip(dt);
   updateReach();   // 后台慢慢算每面镜子能拿到哪些边
   updateGuide(t);  // 开场引导
@@ -5174,7 +6142,7 @@ function tick(dt) {
   const s = CONFIG.smooth;
   yaw += (yawTarget - yaw) * s;
   pitch += (pitchTarget - pitch) * s;
-  headY += (headYTarget - headY) * s;
+  headY += (headYTarget - headY) * (1 - Math.exp(-dt * CONFIG.pitchSmooth));   // 按时间平滑（不跟帧数走）
   walk.lerp(walkTarget, s);
   head += (headTarget - head) * s;
   lean += (leanTarget - lean) * s;
@@ -5188,6 +6156,10 @@ function tick(dt) {
   drawWarp();
   tripInfo.classList.toggle("shown", trip.active && trip.phase !== "return");
   dot.parentElement.style.visibility = trip.active ? "hidden" : "";   // 旅途中不要下面的方向条
+  // 点了月亮以后（整段月亮之旅）不能改天气 / 时间：右上角 SIMULATE 藏起来，▶ 加速播放也停住
+  const inTrip = !!(trip.active || trip.phase);
+  simToggle.style.visibility = simPanel.style.visibility = inTrip ? "hidden" : "";
+  if (inTrip && env.playing) { env.playing = false; simPlay.classList.remove("on"); }
   // 晚上路灯的光束（底色越暗越明显）
   for (const b of beamMeshes) b.material.opacity = started ? CONFIG.env.beam * env.lit * (1 - lumOfColor(skyNow)) : 0;
   for (const f of fragments) f.mat.color.copy(inkColor); // 飞出来的碎片和线一个颜色
@@ -5210,6 +6182,7 @@ function tick(dt) {
   //   镜头自动转（看碎片等）的时候头的上下先不算，不然对不准
   if (cine || slope || trip.phase) headYTarget = 0;
   camera.rotation.x = pitchBase + clampPitch(pitch + headY * THREE.MathUtils.degToRad(CONFIG.headPitch));
+  camera.rotation.z = 0;
   // 位置：走到的地方 + 头往旁边挪一点 + 往前倾（也不能走出范围）
   camera.position.copy(walk)
     .addScaledVector(right(look), THREE.MathUtils.clamp(head * 4, -1, 1) * CONFIG.sway)
@@ -5220,8 +6193,11 @@ function tick(dt) {
     camera.rotation.x = stairs.rxNow;
   }
   if (hist.cam) camera.position.copy(hist.cam); // 历史木板：镜头移到站台（不受走动范围限制）
+  // 大结局的进场：走到楼的正中央 → 抬头 → 翻过来（不受走动范围限制）
+  if (ending.phase === "approach") updateEndingIntro(t);
+  if (ending.cam) { camera.position.copy(ending.cam.p); camera.rotation.set(ending.cam.rx, ending.cam.ry, ending.cam.rz); }
   // 放大：镜头自动转（看碎片、楼梯间、Slope）的时候先回到不放大
-  const zWant = cine || stairs.cam || hist.cam || slope ? 1 : zoomTarget;
+  const zWant = cine || stairs.cam || hist.cam || slope || ending.cam ? 1 : zoomTarget;
   const zNext = zoomNow + (zWant - zoomNow) * Math.min(1, dt * 6);
   if (Math.abs(zNext - zoomNow) > 1e-4) { zoomNow = zNext; camera.fov = baseFov / zoomNow; camera.updateProjectionMatrix(); }
   camXZ.set(camera.position.x, camera.position.z); // 防滑用：你离起点挪了多少
@@ -5246,7 +6222,7 @@ function tick(dt) {
       m.flash *= 0.9;
       // 找不到的时候：还有东西可以拿的玻璃一起闪（已经拿完的不闪）
       if (hintPulse > 0 && !isMoving(m) && !isDone(m)) m.flash = Math.max(m.flash, hintPulse);
-      m.doneK = (m.doneK || 0) + ((isDone(m) ? 1 : 0) - (m.doneK || 0)) * Math.min(1, dt * 2); // 完成：慢慢变暗
+      m.doneK = (m.doneK || 0) + ((isDone(m) && !m.relit ? 1 : 0) - (m.doneK || 0)) * Math.min(1, dt * 2); // 完成：慢慢变暗（大结局碎片飞回来：重新亮）
       m.hover += ((m === tip.m ? 1 : 0) - m.hover) * Math.min(1, dt * 10); // D：光标停在上面 → 慢慢亮
       u.flash.value = m.flash;
       u.hover.value = m.hover;

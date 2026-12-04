@@ -19,7 +19,8 @@ html, body {
   height: 100%;
   background: var(--bg);
   color: var(--fg);
-  font-family: ui-monospace, Menlo, monospace;
+  /* 2026-12-04 用户选的：Hammersmith One（像伦敦地铁站、停车场的指示牌）；没网时用系统无衬线字体 */
+  font-family: "Hammersmith One", "Gill Sans", "Segoe UI", sans-serif;
   overflow: hidden;
   transition: background 2s, color 2s;
 }
@@ -131,6 +132,9 @@ html, body {
 #camOff.shown { display: flex; }
 #camOff svg { width: 20px; height: 20px; }
 #camOff:hover { background: var(--fg); color: var(--bg); }
+/* 摄像头关着：按钮变成 CAMERA ON（图标去掉斜线，淡一点） */
+#camOff.off svg path:last-child { display: none; }
+#camOff.off { opacity: 0.75; }
 #status { font-size: 12px; color: var(--dim); min-height: 1em; }
 
 /* 下雨：盖在画面上的雨线（不挡鼠标） */
@@ -497,3 +501,43 @@ html, body {
 }
 #lift.shown { opacity: 1; }
 #lift canvas { height: min(70vh, 720px); width: auto; }
+
+/* ===== 大结局：入口按钮、感谢、重新开始 ===== */
+#endUI { position: fixed; inset: 0; pointer-events: none; z-index: 7; }
+#enterBtn, #againBtn {
+  font: inherit;
+  letter-spacing: 0.3em;
+  padding: 14px 30px;
+  cursor: pointer;
+  border: 1px solid var(--fg);
+  color: var(--fg);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+#enterBtn {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);   /* 屏幕正中间（2026-12-04 用户） */
+  font-size: 26px;          /* 2026-12-04 用户：再大一点 */
+  padding: 24px 56px;
+  border-width: 2px;
+  opacity: 0;
+  transition: opacity 1.6s;
+}
+#enterBtn.shown { opacity: 1; pointer-events: auto; animation: enterPulse 2.6s ease-in-out infinite; }
+@keyframes enterPulse { 50% { box-shadow: 0 0 22px color-mix(in srgb, var(--fg) 45%, transparent); } }
+#thanks {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 34px;
+  color: #fff;
+  opacity: 0;
+  transition: opacity 2.4s;
+}
+#thanks p { margin: 0; font-size: 20px; letter-spacing: 0.35em; }
+#thanks #againBtn { color: #fff; border-color: #fff; background: transparent; font-size: 13px; }
+#thanks.shown { opacity: 1; pointer-events: auto; }
+/* 翻过来以后：只留画面、按钮、手指光标和黑幕，其他（左上角小框、方向条、SIMULATE、雨线……）都藏起来 */
+body.ending > *:not(#stage):not(#endUI):not(#handCursor):not(#blackout) { display: none !important; }
