@@ -1,8 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- 📱 手机：不让页面被缩放（双指捏合是游戏里的"走路"） -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Level 1</title>
   <link rel="stylesheet" href="style.css" />
   <!-- 字体：木板上的手写字（Caveat）+ 游戏里的字（Hammersmith One，像伦敦地铁的 Johnston 字） -->
@@ -33,6 +34,8 @@
     <div class="buttons">
       <button id="start">start</button>
       <button id="startCam">start with camera</button>
+      <!-- 📱 只在手机上出现（style.css 的 html.mobile）：转动手机看四周 -->
+      <button id="startMotion">start with motion</button>
     </div>
     <p id="status"></p>
     <!-- 选了摄像头：先说明一下（需要空间，随时可以关掉摄像头） -->
@@ -51,6 +54,12 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v10H3z M14 10l6-3v10l-6-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M2 3l20 18" stroke="currentColor" stroke-width="1.6"/></svg>
     <span>CAMERA OFF</span>
   </button>
+
+  <!-- 📱 手机：右下角 转手机看 开 / 关 + 重新对准正前方（只在手机上出现） -->
+  <div id="mobileBtns">
+    <button id="recentreBtn" type="button" aria-label="Face the street again">RECENTRE</button>
+    <button id="motionBtn" type="button" aria-label="Switch between turning the phone and dragging to look">MOTION ON</button>
+  </div>
 
   <!-- 右上角：模拟时间和天气（点 start 以后才出现） -->
   <button id="simToggle" type="button">SIMULATE</button>
@@ -76,6 +85,162 @@
     <p id="readout">—</p>
   </div>
 
-  <script type="module" src="main.js"></script>
+  <!-- 正常：载入 main.js。📱 index.html?phone=1 = 电脑上的手机模拟器（下面） -->
+  <script type="module">
+    const q = new URLSearchParams(location.search);
+    if (q.get("phone") === "1" && window.top === window.self) phoneSimulator(q);
+    else import("./main.js");
+
+    // ==================================================================
+    // 📱 手机模拟器（只在电脑上测试用，不是给观众的）
+    //   左边：一部竖着的手机（里面是 index.html?mobile=1，和真手机走同一套代码）
+    //   右边：假装转动手机（拖方块 / 方向键），模拟手机的方向传感器
+    //   手机里：鼠标拖 = 手指拖，点 = 手指点，滚轮 = 双指捏合
+    // ==================================================================
+    function phoneSimulator(q) {
+      q.delete("phone"); q.set("mobile", "1");
+      // 常见的手机（CSS 像素）。status = 最上面的状态栏，top / bottom = 浏览器的地址栏、工具栏，
+      // safeT / safeB = 全屏时刘海、底部横条占掉的位置，r = 屏幕圆角，island = 灵动岛 / 摄像头孔
+      const PHONES = {
+        se:     { name: "iPhone SE",          W: 375, H: 667, status: 20, top: 0,  bottom: 82, safeT: 20, safeB: 0,  r: 0,  island: null },
+        ip15:   { name: "iPhone 15",          W: 393, H: 852, status: 54, top: 0,  bottom: 83, safeT: 59, safeB: 34, r: 55, island: [126, 37] },
+        max:    { name: "iPhone 15 Pro Max",  W: 430, H: 932, status: 54, top: 0,  bottom: 83, safeT: 59, safeB: 34, r: 55, island: [126, 37] },
+        small:  { name: "small Android",      W: 360, H: 760, status: 24, top: 56, bottom: 48, safeT: 24, safeB: 0,  r: 18, island: [12, 12] },
+        pixel:  { name: "Pixel 8",            W: 412, H: 915, status: 28, top: 56, bottom: 24, safeT: 28, safeB: 24, r: 34, island: [14, 14] },
+      };
+      let dev = PHONES[q.get("device")] ? q.get("device") : "ip15", full = false;
+      q.delete("device");
+      document.body.innerHTML = `
+        <div id="psim">
+          <div id="psimPhone">
+            <div id="psimStatus"><span>9:41</span><span>▮▮▮ ◔</span></div>
+            <div id="psimTop" class="bar"><i>username.github.io</i></div>
+            <iframe id="psimFrame" src="index.html?${q}" allow="autoplay"></iframe>
+            <div id="psimBottom" class="bar"><i>username.github.io</i></div>
+            <b id="psimIsland"></b><b id="psimHome"></b>
+          </div>
+          <div id="psimPanel">
+            <h2>PHONE SIMULATOR</h2>
+            <h3>PHONE <span id="psimSize"></span></h3>
+            <div class="row" id="psimDevs">${Object.entries(PHONES).map(([k, d]) => `<button data-d="${k}">${d.name}</button>`).join("")}</div>
+            <div class="row" style="margin-top:8px">
+              <button id="psimFull">IN THE BROWSER</button>
+            </div>
+            <p class="note">"In the browser" = with the browser's address bar (most people).<br>"Full screen" = edge to edge, the notch and the corners cover the page — the hardest case.</p>
+            <p class="note">Inside the phone:<br>drag = one finger · click = tap · mouse wheel = pinch (walk)</p>
+            <h3>TURN THE PHONE <span>(only in "start with motion")</span></h3>
+            <div id="psimPad"><i></i><b>drag here<br>← turn around →<br>↑ tilt up · tilt down ↓</b></div>
+            <p id="psimRead">facing 0° · tilt 0°</p>
+            <div class="row">
+              <button id="psimFront">FACE FRONT</button>
+              <button id="psimBack">TURN AROUND</button>
+              <label><input type="checkbox" id="psimShake"> hand shake</label>
+            </div>
+            <p class="note">Arrow keys also turn / tilt the phone.</p>
+          </div>
+        </div>`;
+      const st = document.createElement("style");
+      st.textContent = `
+        html, body { margin: 0; height: 100%; background: #1c1c1c; color: #ddd; overflow: hidden; }
+        #psim { display: flex; height: 100%; align-items: center; justify-content: center; gap: 48px; font: 12px "Segoe UI", sans-serif; letter-spacing: .04em; }
+        #psimPhone { box-sizing: content-box; position: relative; display: flex; flex-direction: column; border: 12px solid #000; overflow: hidden; background: #000;
+          box-shadow: 0 0 0 2px #444, 0 20px 60px rgba(0,0,0,.6); transform-origin: center; flex: none; }
+        #psimStatus { display: flex; justify-content: space-between; align-items: flex-end; padding: 0 26px 6px; box-sizing: border-box; color: #fff; font: 600 13px "Segoe UI", sans-serif; background: #000; flex: none; }
+        .bar { background: #222; display: flex; align-items: center; justify-content: center; flex: none; }
+        .bar i { font-style: normal; font-size: 12px; color: #bbb; background: #3a3a3a; border-radius: 10px; padding: 6px 18px; }
+        #psimBottom { align-items: flex-start; padding-top: 8px; box-sizing: border-box; }
+        #psimFrame { border: 0; display: block; flex: none; background: #fff; }
+        #psimIsland { position: absolute; left: 50%; background: #000; border-radius: 20px; transform: translateX(-50%); display: none; z-index: 2; }
+        #psimHome { position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #888; display: none; z-index: 2; }
+        #psimPhone.full #psimStatus, #psimPhone.full .bar { display: none; }
+        #psimPhone.full #psimFrame { position: absolute; inset: 0; }
+        #psimPhone.full #psimIsland, #psimPhone.full #psimHome { display: block; }
+        #psimPanel { width: 300px; }
+        #psimPanel h2 { font-size: 14px; letter-spacing: .25em; margin: 0 0 10px; color: #fff; }
+        #psimPanel h3 { font-size: 11px; letter-spacing: .2em; margin: 22px 0 8px; color: #fff; }
+        #psimPanel h3 span { color: #888; letter-spacing: 0; font-weight: normal; }
+        .note { color: #999; line-height: 1.6; margin: 6px 0; }
+        #psimPad { position: relative; height: 170px; border: 1px solid #666; cursor: grab; user-select: none; display: flex; align-items: center; justify-content: center; text-align: center; color: #888; line-height: 1.7; }
+        #psimPad i { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #fff; margin: -5px 0 0 -5px; left: 50%; top: 50%; pointer-events: none; }
+        #psimPad b { font-weight: normal; pointer-events: none; }
+        #psimRead { font-size: 13px; color: #fff; }
+        .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+        .row button { font: inherit; font-size: 11px; letter-spacing: .1em; background: none; color: #ddd; border: 1px solid #888; padding: 5px 8px; cursor: pointer; }
+        .row button:hover, .row button.on { background: #ddd; color: #000; }`;
+      document.head.appendChild(st);
+      const phone = document.getElementById("psimPhone"), frame = document.getElementById("psimFrame");
+      const el = (id) => document.getElementById(id);
+
+      // 换手机 / 换"浏览器里 / 全屏"：改手机框和里面网页的大小；全屏时告诉网页刘海和底部横条占了多少（--st / --sb）
+      const setSafe = () => {
+        const d = PHONES[dev], root = frame.contentDocument && frame.contentDocument.documentElement;
+        if (!root) return;
+        root.style.setProperty("--st", `${full ? d.safeT : 0}px`);
+        root.style.setProperty("--sb", `${full ? d.safeB : 0}px`);
+      };
+      const layout = () => {
+        const d = PHONES[dev];
+        phone.classList.toggle("full", full);
+        phone.style.width = `${d.W}px`; phone.style.height = `${d.H}px`;
+        phone.style.borderRadius = `${d.r ? d.r + 12 : 22}px`;
+        el("psimStatus").style.height = `${d.status}px`;
+        el("psimTop").style.height = `${d.top}px`; el("psimTop").style.display = d.top && !full ? "" : "none";
+        el("psimBottom").style.height = `${d.bottom}px`; el("psimBottom").style.display = d.bottom && !full ? "" : "none";
+        el("psimBottom").querySelector("i").style.visibility = d.top ? "hidden" : "visible";   // 安卓：下面是导航条，不是地址栏
+        const vw = d.W, vh = full ? d.H : d.H - d.status - d.top - d.bottom;
+        frame.style.width = `${vw}px`; frame.style.height = `${vh}px`;
+        const isl = el("psimIsland");
+        if (d.island) { isl.style.width = `${d.island[0]}px`; isl.style.height = `${d.island[1]}px`; isl.style.top = `${d.island[1] > 20 ? 11 : 10}px`; }
+        isl.style.visibility = d.island ? "visible" : "hidden";
+        el("psimHome").style.visibility = d.safeB ? "visible" : "hidden";
+        el("psimSize").textContent = `(page: ${vw} × ${vh})`;
+        el("psimFull").textContent = full ? "FULL SCREEN" : "IN THE BROWSER";
+        el("psimFull").classList.toggle("on", full);
+        document.querySelectorAll("#psimDevs button").forEach((b) => b.classList.toggle("on", b.dataset.d === dev));
+        setSafe(); fit();
+      };
+      const fit = () => {
+        const d = PHONES[dev], k = Math.min(1, (innerHeight - 40) / (d.H + 24));
+        phone.style.transform = `scale(${k})`;
+        phone.style.margin = `${-(1 - k) * (d.H + 24) / 2}px ${-(1 - k) * (d.W + 24) / 2}px`;
+      };
+      document.querySelectorAll("#psimDevs button").forEach((b) => (b.onclick = () => { dev = b.dataset.d; layout(); }));
+      el("psimFull").onclick = () => { full = !full; layout(); };
+      frame.addEventListener("load", setSafe);
+      layout(); addEventListener("resize", fit);
+
+      // 手机的方向：yaw 往右转为正，pitch 抬头为正（度）
+      let yaw = 0, pitch = 0;
+      const pad = document.getElementById("psimPad"), dotEl = pad.querySelector("i"), read = document.getElementById("psimRead"), shake = document.getElementById("psimShake");
+      let drag = null;
+      pad.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY }; pad.setPointerCapture(e.pointerId); });
+      pad.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        yaw += (e.clientX - drag.x) * 0.6; pitch -= (e.clientY - drag.y) * 0.5;
+        drag = { x: e.clientX, y: e.clientY };
+      });
+      pad.addEventListener("pointerup", () => (drag = null));
+      addEventListener("keydown", (e) => {
+        const k = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[e.key];
+        if (k) { yaw += k[0]; pitch += k[1]; e.preventDefault(); }
+      });
+      document.getElementById("psimFront").onclick = () => { yaw = 0; pitch = 0; };
+      document.getElementById("psimBack").onclick = () => { yaw += 180; };
+      // 像真手机一样一直送方向数据（每秒 60 次）。竖着拿：beta = 90 + 抬头，alpha = -往右转
+      setInterval(() => {
+        pitch = Math.max(-89, Math.min(89, pitch));
+        const t = performance.now() / 1000, j = shake.checked ? [Math.sin(t * 9.1) * 0.8 + Math.sin(t * 23) * 0.4, Math.sin(t * 7.3) * 0.7] : [0, 0];
+        const w = frame.contentWindow;
+        if (w && w.DeviceOrientationEvent) {
+          w.dispatchEvent(new w.DeviceOrientationEvent("deviceorientation",
+            { alpha: (((-(yaw + j[0])) % 360) + 360) % 360, beta: 90 + pitch + j[1], gamma: 0, absolute: false }));
+        }
+        const wy = ((yaw % 360) + 540) % 360 - 180;
+        dotEl.style.left = `${50 + wy / 180 * 50}%`;
+        dotEl.style.top = `${50 - pitch / 89 * 50}%`;
+        read.textContent = `facing ${Math.round(wy)}° · tilt ${Math.round(pitch)}°`;
+      }, 16);
+    }
+  </script>
 </body>
 </html>

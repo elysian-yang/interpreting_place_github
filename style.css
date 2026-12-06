@@ -78,7 +78,7 @@ html, body {
   font-size: 28px;
 }
 #intro .buttons { display: flex; gap: 14px; }
-#start, #startCam {
+#start, #startCam, #startMotion {
   background: none;
   color: var(--fg);
   border: 1px solid var(--fg);
@@ -87,7 +87,7 @@ html, body {
   letter-spacing: 0.3em;
   cursor: pointer;
 }
-#start:hover, #startCam:hover { background: var(--fg); color: var(--bg); }
+#start:hover, #startCam:hover, #startMotion:hover { background: var(--fg); color: var(--bg); }
 #intro .buttons.hidden { display: none; }
 
 /* 选了摄像头：先说明（需要空间、随时可以关掉） */
@@ -541,3 +541,98 @@ html, body {
 #thanks.shown { opacity: 1; pointer-events: auto; }
 /* 翻过来以后：只留画面、按钮、手指光标和黑幕，其他（左上角小框、方向条、SIMULATE、雨线……）都藏起来 */
 body.ending > *:not(#stage):not(#endUI):not(#handCursor):not(#blackout) { display: none !important; }
+
+
+/* ######################################################################
+   📱 手机版（2026-12-06）：html.mobile（main.js 判断是手机，或网址 ?mobile=1）
+   下面的规则只在手机上起作用；电脑上 #startMotion、#mobileBtns 一直藏着
+   ###################################################################### */
+/* 📱 每个手机不一样的地方都从这里来：
+   --st / --sb / --sl / --sr = 刘海、底部横条占掉的位置（手机自己告诉网页；电脑上模拟器会改掉它们）
+   --edge = 按钮离屏幕边多远，--ui = 角上小字多大：都跟着屏幕宽度变，窄的手机小一点 */
+html.mobile {
+  --st: env(safe-area-inset-top, 0px);
+  --sb: env(safe-area-inset-bottom, 0px);
+  --sl: env(safe-area-inset-left, 0px);
+  --sr: env(safe-area-inset-right, 0px);
+  --edge: clamp(10px, 3.2vw, 16px);
+  --ui: clamp(9.5px, 2.7vw, 11.5px);
+}
+#startMotion, #mobileBtns { display: none; }
+html.mobile #startCam, html.mobile #camNote, html.mobile #camOff, html.mobile #debug { display: none !important; }
+html.mobile #startMotion { display: block; }
+html.mobile, html.mobile body {
+  overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;           /* 双指捏合 = 游戏里走路，不是缩放页面 */
+}
+
+/* 起始页：按钮竖着排 */
+html.mobile #intro h1 { font-size: 24px; letter-spacing: 0.45em; margin-right: -0.45em; }
+html.mobile #intro .buttons { flex-direction: column; align-items: stretch; gap: 12px; }
+html.mobile #start, html.mobile #startMotion { padding: 13px 28px; font-size: 15px; }
+
+/* 右下角：RECENTRE（只在转手机模式）+ MOTION ON / OFF（和电脑的 CAMERA OFF 一个样子） */
+html.mobile #mobileBtns {
+  position: fixed;
+  right: calc(var(--sr) + var(--edge)); bottom: calc(var(--sb) + var(--edge));
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  z-index: 6;
+  pointer-events: none;
+}
+#mobileBtns button {
+  display: none;
+  pointer-events: auto;
+  padding: 9px 12px;
+  min-height: 36px;             /* 手指点得到 */
+  font: inherit;
+  font-size: var(--ui);
+  letter-spacing: 0.2em;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  border: 1px solid var(--fg);
+}
+#mobileBtns button.shown { display: block; }
+#motionBtn.off { opacity: 0.75; }
+#recentreBtn { border-color: var(--line); }
+
+/* 文字框：竖屏窄，要能换行、字小一点 */
+html.mobile #guide > div { max-width: 86vw; padding: 14px 18px; font-size: 14px; letter-spacing: 0.18em; }
+html.mobile #centerMsg { white-space: normal; width: max-content; max-width: 86vw; text-align: center; padding: 14px 18px; font-size: 14px; letter-spacing: 0.18em; line-height: 1.5; }
+html.mobile #glassTip { display: none; }   /* 手机上没有"悬停"，点了以后看屏幕中间的话 */
+
+/* 左上角小框、右上角 SIMULATE、右下角按钮、下面的方向条：都按 --st / --sb（刘海、底部横条）和 --edge 排，见最下面 */
+html.mobile #info {
+  top: calc(var(--st) + var(--edge)); left: calc(var(--sl) + var(--edge));
+  font-size: var(--ui); letter-spacing: 0.1em; padding: 5px 8px;
+  max-width: calc(100vw - 2 * var(--edge) - 96px);   /* 右边留给 SIMULATE，不会叠在一起 */
+}
+html.mobile #simToggle { top: calc(var(--st) + var(--edge)); right: calc(var(--sr) + var(--edge)); font-size: var(--ui); letter-spacing: 0.1em; padding: 5px 7px; }
+html.mobile #sim {   /* 面板：整宽，排在左上角小框下面（--infoB 是 main.js 量出来的小框底边） */
+  top: calc(max(var(--infoB, 0px), var(--st) + var(--edge) + 30px) + 8px);
+  left: calc(var(--sl) + var(--edge)); right: calc(var(--sr) + var(--edge));
+  max-height: calc(100vh - var(--infoB, 100px) - var(--sb) - 90px); overflow-y: auto;
+  font-size: var(--ui); letter-spacing: 0.1em;
+}
+html.mobile #tripInfo { bottom: calc(var(--sb) + var(--edge) + 100px); padding: 0 16px; text-align: center; }   /* 在右下角按钮上面 */
+#tripInfo b { font-weight: inherit; }
+html.mobile #sim .row { flex-wrap: wrap; }
+html.mobile #simTime { flex: 1; width: auto; min-width: 0; }
+html.mobile #sim .label { width: 58px; }
+html.mobile #sim button { padding: 4px 6px; font-size: var(--ui); letter-spacing: 0.1em; }
+html.mobile #meter {   /* 方向条：正中间，短一点（窄的手机也不和右下角的按钮撞） */
+  bottom: calc(var(--sb) + var(--edge) + 10px);
+  width: min(100px, 26vw); margin-left: calc(min(100px, 26vw) / -2);
+}
+
+/* 弹到眼前的图：不超出屏幕 */
+html.mobile #plank { width: 90vw; }
+html.mobile #history canvas { height: auto; max-height: 66vh; max-width: 82vw; }
+html.mobile #lift canvas { height: auto; max-height: 64vh; max-width: 78vw; }
+html.mobile #lift { border-width: 8px; }
+
+/* 大结局的按钮 */
+html.mobile #enterBtn { font-size: 17px; padding: 18px 22px; letter-spacing: 0.22em; width: max-content; max-width: 88vw; }
+html.mobile #thanks p { font-size: 15px; letter-spacing: 0.25em; text-align: center; }

@@ -604,6 +604,72 @@ const MODE_SWEETS = {
   },
 };
 
+// ######################################################################
+// 📱 手机版（一）：是不是手机 + 手机的参数（2026-12-06）
+//   手机版的代码都标了 📱：这里（参数）、文件最后的「13. 📱 手机版」（主要逻辑），
+//   其他地方只有几行小改动，每行后面都写了「📱」
+//   电脑上模拟手机：index.html?phone=1（index.html 里的模拟器）；直接看手机模式：index.html?mobile=1
+// ######################################################################
+const MOBILE = (() => {
+  const q = new URLSearchParams(location.search);
+  if (q.get("mobile") === "1") return true;
+  if (q.get("mobile") === "0") return false;
+  return matchMedia("(pointer: coarse)").matches && navigator.maxTouchPoints > 0; // 触屏 = 手机 / 平板
+})();
+const MOBILE_CFG = {
+  // 两种模式，走路和点击都一样（双指捏合走、直接点玻璃），只有"怎么看"不一样：
+  //   touch  = 单指拖动看四周
+  //   motion = 转动手机看四周（像 AR：人站着转身、手机往上抬 = 抬头），单指左右拖也能补一点转向
+  pinchSpeed: 0.04,      // 双指张开 / 捏拢 1 像素 = 走多少米
+  tapMove: 12,           // 手指动了几像素以内松开 = 点一下（手指比鼠标抖）
+  portraitFov: 72,       // 竖屏时的上下视野（度）：电脑的视野放在竖屏里左右太窄
+  pitchUp: 85,           // 手机可以几乎看正上方 / 正下方
+  pitchDown: 85,
+  motionSmooth: 0.35,    // 转手机时画面跟得多紧（0~1，越大越跟手，越小越稳）
+  pitchSettle: 1.2,      // 镜头自动转回来以后，上下的差别几秒内慢慢对回手机真正的角度
+  peekYaw: 25,           // 大结局（自动镜头）里手机最多能"偷看"左右几度
+  peekPitch: 15,         //                               上下几度
+  pixelRatio: 1.5,       // 画面清晰度上限（手机比电脑弱）
+  mirrorRes: 0.4,        // 镜子反射图的分辨率（电脑 0.6）
+  rayMax: 900,           // 大结局同时最多几条声线（电脑 1600）
+  reachBudget: 2,        // 后台算"每面镜子能拿到什么"每帧最多几毫秒（电脑 3）
+  text: {
+    startMotion: "start with motion",
+    lookTouch: "DRAG TO LOOK AROUND · PINCH OPEN TO WALK FORWARD",
+    lookMotion: "‹   TURN AROUND WITH YOUR PHONE TO LOOK   ›",
+    walkMotion: "PINCH OPEN TO WALK FORWARD · PINCH CLOSED TO STEP BACK",
+    click: "TAP THE WINDOW REFLECTION",
+    motionOn: "MOTION ON — TURN AND TILT YOUR PHONE TO LOOK",
+    motionOff: "MOTION OFF — DRAG TO LOOK",
+    motionFail: "MOTION SENSOR UNAVAILABLE — DRAG TO LOOK",
+    recentred: "THE STREET IS NOW IN FRONT OF YOU",
+  },
+};
+if (MOBILE) {
+  CONFIG.pitchUp = MOBILE_CFG.pitchUp;
+  CONFIG.pitchDown = MOBILE_CFG.pitchDown;
+  document.documentElement.classList.add("mobile");
+}
+
+// 📱 声音（iPhone 只让"点了以后马上"放声音）：
+//   所有 AudioContext 共用一个（第一次点 start 的时候建好、打开）；
+//   所有 new Audio() 都记下来，点 start 的时候先"解锁"一遍，之后才放得出来
+const mobileAudio = { ctx: null, els: [], pool: [] };
+if (MOBILE) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (AC) {
+    const Shared = function () { return mobileAudio.ctx || (mobileAudio.ctx = new AC()); };
+    window.AudioContext = window.webkitAudioContext = Shared;
+  }
+  const RealAudio = mobileAudio.Real = window.Audio;
+  window.Audio = function (src) {
+    const a = mobileAudio.pool.pop() || new RealAudio();
+    if (src) a.src = src;
+    mobileAudio.els.push(a);
+    return a;
+  };
+}
+
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
 const FACE_MODEL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
@@ -624,7 +690,7 @@ const R = CONFIG.radius;
 // 1. 场景、相机、渲染器
 // ======================================================
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? MOBILE_CFG.pixelRatio : 2)); // 📱 手机清晰度低一点
 renderer.setSize(innerWidth, innerHeight);
 stage.appendChild(renderer.domElement);
 
@@ -1528,8 +1594,8 @@ void main() {
 }`;
 
 const rtSize = () => [
-  Math.floor(innerWidth * Math.min(devicePixelRatio, 2) * 0.6),
-  Math.floor(innerHeight * Math.min(devicePixelRatio, 2) * 0.6),
+  Math.floor(innerWidth * Math.min(devicePixelRatio, 2) * (MOBILE ? MOBILE_CFG.mirrorRes : 0.6)),  // 📱
+  Math.floor(innerHeight * Math.min(devicePixelRatio, 2) * (MOBILE ? MOBILE_CFG.mirrorRes : 0.6)),
 ];
 
 // 现在这种天气 / 时间下，这面镜子的 sweet spot 和 aim（MODE_SWEETS 里没写的就用 CONFIG.mirrors 里的）
@@ -1902,7 +1968,7 @@ function reachStep(m) {          // 算一个站点
 function ensureReach(m) { if (edges) while (!(reach.get(m) || {}).done) reachStep(m); }
 function updateReach() {
   if (!edges || !mirrors.length || trip.active) return;
-  const t0 = performance.now(), budget = started ? 3 : 8; // 起始页的时候多算一点
+  const t0 = performance.now(), budget = started ? (MOBILE ? MOBILE_CFG.reachBudget : 3) : 8; // 📱 // 起始页的时候多算一点
   for (const m of stillMirrors()) {
     while (!(reach.get(m) || {}).done) {
       reachStep(m);
@@ -1933,7 +1999,7 @@ const guide = { on: false, mode: "mouse", steps: [], step: 0, t0: 0, clicked: fa
 function startGuide(mode) {
   if (guide.on) return;
   const G = CONFIG.guide;
-  const steps = mode === "camera"
+  const steps = MOBILE_GUIDE[mode] ? MOBILE_GUIDE[mode]() : mode === "camera"   // 📱 手机两套
     ? [{ text: G.welcome, until: "time" }, { text: G.lookCamera, until: "turn" }, { text: G.walkCamera, until: "walk" },
        { text: G.clickCamera, until: "click" }, { text: G.end, until: "end" }]
     : [{ text: G.welcome, until: "time" }, { text: G.lookMouse, until: "time" },
@@ -4230,7 +4296,7 @@ tripScene.add(craterMirror);
 // 旅途里的字（下面：怎么看 + 数据来源）+ 回去的按钮
 const tripInfo = document.createElement("div");
 tripInfo.id = "tripInfo";
-tripInfo.innerHTML = `<button type="button" id="tripBack">BACK TO THE STREET</button><span>DRAG TO LOOK AROUND · Map data © OpenStreetMap contributors · Natural Earth</span>`;
+tripInfo.innerHTML = `<button type="button" id="tripBack">BACK TO THE STREET</button><span><b class="tripHow">DRAG TO LOOK AROUND</b> · Map data © OpenStreetMap contributors · Natural Earth</span>`;
 document.body.appendChild(tripInfo);
 tripInfo.querySelector("#tripBack").addEventListener("click", () => tripReturn(false));
 // 穿回来的时候一下子白光，再慢慢褪掉
@@ -4427,7 +4493,7 @@ function updateTrip(t, dt) {
     const a = 1 - Math.exp(-Math.min(dt, 0.1) * (trip.phase === "glance" ? 3 : 5));
     trip.yaw += (ty - trip.yaw) * a;
     trip.pitch += (tp - trip.pitch) * a;
-  }
+  } else mobileTripLook();   // 📱 转手机模式：自己看的时候跟着手机
   trip.pitch = THREE.MathUtils.clamp(trip.pitch, -89 * D2R, 89 * D2R);
   const h = Math.max(tripHeight(), 0.01);
   tripCam.aspect = innerWidth / innerHeight;
@@ -4520,6 +4586,7 @@ function tripDrag(dx, dy) {
   if (trip.phase === "glance") trip.phase = "idle";   // 自己动了就不再自动看
   if (trip.phase === "idle" || trip.phase === "mirror") trip.look = null;
   if (trip.look) return;
+  if (mobileDragYaw((-dx / innerWidth) * TC.dragSpeed * D2R)) return; // 📱 转手机模式
   trip.yaw += (-dx / innerWidth) * TC.dragSpeed * D2R;
   trip.pitch = THREE.MathUtils.clamp(trip.pitch + (dy / innerHeight) * TC.dragSpeed * D2R, -89 * D2R, 89 * D2R);
 }
@@ -4844,7 +4911,7 @@ function segHit(px, pz, dx, dz, w) {
 }
 
 // ---------------- 声线（像 Dark Echo）----------------
-const RAYMAX = 1600;
+const RAYMAX = MOBILE ? MOBILE_CFG.rayMax : 1600; // 📱 手机少一点
 const rays = [];
 let wallStamp = 0;
 const rayPos = new Float32Array(RAYMAX * 6), rayA = new Float32Array(RAYMAX * 2);
@@ -5250,7 +5317,7 @@ function updateEndingIntro(t) {
   }
   const a = Math.min(1, step * 2.2);
   L.y += (wy - L.y) * a; L.p += (wp - L.p) * a;
-  ending.cam = { p: pos, ry: ryBase + L.y, rx: rxBase + L.p, rz: 0 };
+  ending.cam = { p: pos, ry: ryBase + L.y - mobilePeek()[0], rx: rxBase + L.p + mobilePeek()[1], rz: 0 }; // 📱 手机可以偷看一点
   if (s >= T4 - c.fade && !blackout.classList.contains("on")) {   // 沉到最后慢慢变黑
     blackout.style.transitionDuration = `${c.fade}s`;
     blackout.classList.add("on");
@@ -5339,7 +5406,7 @@ function updateEnding(t, dt) {
     ending.yaw += Math.atan2(Math.sin(wy - ending.yaw), Math.cos(wy - ending.yaw)) * a;
     ending.pitch += (THREE.MathUtils.clamp(wp, -1.45, 1.3) - ending.pitch) * a;
   }
-  endCam.rotation.set(ending.pitch || 0, ending.yaw || 0, 0, "YXZ");
+  endCam.rotation.set((ending.pitch || 0) + mobilePeek()[1], (ending.yaw || 0) - mobilePeek()[0], 0, "YXZ"); // 📱 手机可以偷看一点
   endCam.aspect = innerWidth / innerHeight;
   endCam.updateProjectionMatrix();
   renderer.setRenderTarget(null);
@@ -5365,6 +5432,7 @@ function updateProjection() {
     const up = Math.atan((VH * panoHeight) / R);          // 地平线到画顶
     const down = Math.atan(((1 - VH) * panoHeight) / R);  // 地平线到画底
     baseFov = THREE.MathUtils.radToDeg(up + down) / CONFIG.zoom;
+    if (MOBILE && camera.aspect < 1) baseFov = Math.max(baseFov, MOBILE_CFG.portraitFov); // 📱 竖屏：上下看得多一点，左右才不会太窄
     camera.fov = baseFov / zoomNow;
     pitchBase = (up - down) / 2;
   }
@@ -5410,7 +5478,7 @@ stage.addEventListener("pointerdown", (e) => {
   lastY = downY = e.clientY;
   velocity = pitchVelocity = 0;
   stage.classList.add("dragging");
-  stage.setPointerCapture(e.pointerId);
+  try { stage.setPointerCapture(e.pointerId); } catch (err) { /* 📱 手指已经离开 */ }
 });
 
 stage.addEventListener("pointermove", (e) => {
@@ -5430,6 +5498,7 @@ stage.addEventListener("pointermove", (e) => {
   // 像抓住画面往一边拉：往左拖 → 看向右边
   let d = (-dx / innerWidth) * THREE.MathUtils.degToRad(CONFIG.dragSpeed) / zoomNow; // 放大的时候拖得慢一点
   if (CONFIG.dragInvert) d = -d;
+  if (mobileDragYaw(d)) return;   // 📱 转手机模式：单指只左右补一点转向（上下由手机决定）
   yawTarget += d;
   velocity = d;
 
@@ -5446,7 +5515,7 @@ function endDrag(e) {
   if (!dragging) return;
   dragging = false;
   stage.classList.remove("dragging");
-  if (e && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) {
+  if (e && Math.hypot(e.clientX - downX, e.clientY - downY) < (MOBILE ? MOBILE_CFG.tapMove : 5)) { // 📱 手指抖得多
     velocity = pitchVelocity = 0;
     if (moonUnder(e)) return moonClick();
     const m = glassUnder(e);
@@ -5454,7 +5523,7 @@ function endDrag(e) {
   }
 }
 stage.addEventListener("pointerup", (e) => {
-  if (trip.phase) { trip.drag = null; if (trip.active && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) tripClick(tripUnder(e)); return; }
+  if (trip.phase) { trip.drag = null; if (trip.active && Math.hypot(e.clientX - downX, e.clientY - downY) < (MOBILE ? MOBILE_CFG.tapMove : 5)) tripClick(tripUnder(e)); return; }
   endDrag(e);
 });
 stage.addEventListener("pointercancel", () => endDrag(null));
@@ -5501,6 +5570,7 @@ async function begin(withCamera) {
   startBtn.disabled = true;
   if (startCamBtn) startCamBtn.disabled = true;
   started = true;
+  if (MOBILE) mobileBegin();   // 📱 解锁声音、打开转手机（要在点按钮的这一下做）
   startAmbience();   // 背景音（街道 + 风 + 雨），要在点按钮的这一下开始，浏览器才让放声音
   theme = themeTarget = 1;                  // 直接变成 Kingston 此刻的样子（不过渡）
   env.justStarted = true;
@@ -5511,7 +5581,7 @@ async function begin(withCamera) {
   const go = (mode, ms) => setTimeout(() => { intro.classList.add("gone"); startGuide(mode); }, ms);
   if (!withCamera) {
     statusEl.textContent = "";
-    go("mouse", 600);
+    go(MOBILE ? mobileGuideMode() : "mouse", 600);   // 📱 手机：touch / motion 两套引导
     return;
   }
   try {
@@ -6140,8 +6210,9 @@ function tick(dt) {
 
   // 平滑
   const s = CONFIG.smooth;
-  yaw += (yawTarget - yaw) * s;
-  pitch += (pitchTarget - pitch) * s;
+  const sLook = mobileMotionLook(dt) ? MOBILE_CFG.motionSmooth : s;   // 📱 转手机：方向跟着手机，跟得紧一点
+  yaw += (yawTarget - yaw) * sLook;
+  pitch += (pitchTarget - pitch) * sLook;
   headY += (headYTarget - headY) * (1 - Math.exp(-dt * CONFIG.pitchSmooth));   // 按时间平滑（不跟帧数走）
   walk.lerp(walkTarget, s);
   head += (headTarget - head) * s;
@@ -6255,7 +6326,7 @@ function tick(dt) {
 
   // 指示条：现在朝哪个方向（-180° ~ 180°）
   const deg = THREE.MathUtils.radToDeg(Math.atan2(Math.sin(look), Math.cos(look)));
-  dot.style.left = `${74 + (deg / 180) * 74}px`;
+  dot.style.left = `calc(${50 + (deg / 180) * 50}% - 6px)`;   // 按百分比：电脑上（160 宽）和原来一样，📱 手机上短的方向条也对
   const total = edgeFound ? edgeFound.length : 0;
   const got = edgeFound ? edgeFound.reduce((a, b) => a + b, 0) : 0;
   const pct = total ? Math.round((got / total) * 100) : 0;
@@ -6273,3 +6344,288 @@ function tick(dt) {
     `pos ${camera.position.x.toFixed(1)}, ${camera.position.z.toFixed(1)} m · lean ${lean.toFixed(2)}<br>` +
     `found ${pct}%`;
 }
+
+
+// ######################################################################
+// 13. 📱 手机版（二）：转手机看（AR）、双指捏合走、声音解锁、按钮（2026-12-06）
+//   两种模式（起始页选）：start = 单指拖动看；start with motion = 转动手机看
+//   两种都一样：双指张开往前走 / 捏拢往后退，直接点玻璃
+//   参数在文件前面的 MOBILE_CFG；电脑上模拟：index.html?phone=1
+// ######################################################################
+const motion = {
+  want: false,   // 起始页选了 start with motion
+  on: false,     // 现在是不是用手机方向看
+  listening: false,
+  got: false,    // 收到过手机方向的数据
+  yaw: 0,        // 手机朝哪边（弧度，往右为正，连续的，不会在 ±180° 跳）
+  pitch: 0,      // 手机抬头多少（弧度，抬头为正，平视 = 0）
+  rawYaw: null,
+  anchors: {},   // 每个"使用者"（街上 / 月亮之旅）自己的对齐：画面方向 = 手机方向 + 差
+  frame: 0, dt: 0,
+  peek: null,    // 大结局：开始偷看时手机的方向
+  failTimer: 0,
+};
+const motionActive = () => MOBILE && motion.on && motion.got;
+
+// --- 手机方向 → 朝哪边、抬头多少（和 three.js 以前的 DeviceOrientationControls 同一个算法）---
+const _mq = new THREE.Quaternion(), _mq0 = new THREE.Quaternion(), _me = new THREE.Euler();
+const _mq1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2);   // 绕 X 轴 -90°：手机竖着拿 = 平视
+const _mf = new THREE.Vector3(), _mu = new THREE.Vector3(), _mz = new THREE.Vector3(0, 0, 1);
+function onOrientation(e) {
+  if (e.alpha == null || e.beta == null) return;
+  const r = THREE.MathUtils.degToRad;
+  const orient = r((screen.orientation && screen.orientation.angle) || window.orientation || 0);
+  _me.set(r(e.beta), r(e.alpha), -r(e.gamma || 0), "YXZ");
+  _mq.setFromEuler(_me).multiply(_mq1).multiply(_mq0.setFromAxisAngle(_mz, -orient));
+  _mf.set(0, 0, -1).applyQuaternion(_mq);   // 屏幕背面朝哪（= 你看向哪）
+  _mu.set(0, 1, 0).applyQuaternion(_mq);    // 屏幕上边朝哪
+  // 水平方向：平视时看 forward；快看正上 / 正下时 forward 是竖的 → 用屏幕上边补，看天看地也不会乱转
+  const hx = _mu.y * _mf.x - _mf.y * _mu.x, hz = _mu.y * _mf.z - _mf.y * _mu.z;
+  const y = Math.atan2(hx, -hz);
+  if (motion.rawYaw === null) motion.yaw = y;
+  else { let d = y - motion.rawYaw; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; motion.yaw += d; }
+  motion.rawYaw = y;
+  motion.pitch = Math.asin(THREE.MathUtils.clamp(_mf.y, -1, 1));
+  motion.got = true;
+}
+
+// 打开传感器（iPhone 要先问权限，而且一定要在"点按钮的这一下"里问）
+function listenMotion() {
+  const DOE = window.DeviceOrientationEvent;
+  const add = () => {
+    if (!motion.listening) window.addEventListener("deviceorientation", onOrientation);
+    motion.listening = true;
+    return true;
+  };
+  if (DOE && typeof DOE.requestPermission === "function") {
+    return DOE.requestPermission().then((r) => r === "granted" && add()).catch(() => false);
+  }
+  return Promise.resolve(!!DOE && add());
+}
+
+// 打开 / 关掉"转手机看"
+function setMotion(on, quiet) {
+  motion.on = on;
+  motion.anchors = {};          // 重新对齐：从现在的画面接着看，不会跳
+  motionBtn.textContent = on ? "MOTION OFF" : "MOTION ON";
+  motionBtn.classList.toggle("off", !on);
+  recentreBtn.classList.toggle("shown", on && started);
+  const how = document.querySelector(".tripHow");
+  if (how) how.textContent = on ? "TURN YOUR PHONE TO LOOK AROUND" : "DRAG TO LOOK AROUND";
+  clearTimeout(motion.failTimer);
+  if (on) {
+    // 2 秒还没有数据 = 这台设备没有方向传感器（或者不让用）→ 退回拖动
+    motion.failTimer = setTimeout(() => { if (motion.on && !motion.got) { setMotion(false, true); centerMsg(MOBILE_CFG.text.motionFail, 2.6); } }, 2000);
+  }
+  mobileGuideSwitch();
+  if (!quiet && started) centerMsg(on ? MOBILE_CFG.text.motionOn : MOBILE_CFG.text.motionOff, 2.2);
+}
+
+// 每个使用者：画面方向 = 手机方向 + 差（第一次用 / 中间断开过 = 按现在的画面重新对齐 → 不跳）
+//   上下的差慢慢回到 pitchZero（= 画面的抬头和手机真正的抬头一样，像 AR）
+function motionUse(who, curYaw, curPitch, pitchZero) {
+  let a = motion.anchors[who];
+  if (!a || a.frame < motion.frame - 1) a = motion.anchors[who] = { yaw: curYaw - motion.yaw, pitch: curPitch - motion.pitch };
+  a.frame = motion.frame;
+  a.pitch += (pitchZero - a.pitch) * Math.min(1, motion.dt / MOBILE_CFG.pitchSettle * 3);
+  return [motion.yaw + a.yaw, motion.pitch + a.pitch];
+}
+
+// 街上：每一帧（tick 里平滑之前调用）。返回 true = 这一帧方向跟着手机
+function mobileMotionLook(dt) {
+  if (!MOBILE) return false;
+  motion.frame++;
+  motion.dt = dt;
+  const free = started && !cine && !slope && !trip.phase && !stairs.cam && !hist.cam && !ending.cam
+    && !(ending.phase && ending.phase !== "offer");
+  if (!motionActive() || !free) return false;
+  const [y, p] = motionUse("street", yawTarget, pitchTarget, -pitchBase);   // 画面的抬头 = pitchBase + pitch
+  yawTarget = y;
+  pitchTarget = clampPitch(p);
+  velocity = pitchVelocity = 0;
+  return true;
+}
+
+// 月亮之旅：自己看的时候（不是自动看）跟着手机
+function mobileTripLook() {
+  if (!motionActive()) return;
+  const [y, p] = motionUse("trip", trip.yaw, trip.pitch, 0);
+  const k = MOBILE_CFG.motionSmooth;
+  trip.yaw += (y - trip.yaw) * k;
+  trip.pitch += (p - trip.pitch) * k;
+}
+
+// 转手机模式下单指左右拖：给所有使用者的方向补一点（上下不管，上下由手机决定）
+function mobileDragYaw(d) {
+  if (!motionActive()) return false;
+  for (const a of Object.values(motion.anchors)) a.yaw += d;
+  return true;
+}
+
+// 大结局（自动镜头）：手机可以小幅"偷看"四周。返回 [左右, 上下]（弧度，往右 / 往上为正）
+//   转过头了不会卡住：偷看的中心跟着慢慢挪
+const NO_PEEK = [0, 0];
+function mobilePeek() {
+  if (!motionActive() || !ending.phase) { motion.peek = null; return NO_PEEK; }
+  if (!motion.peek) motion.peek = { yaw: motion.yaw, pitch: motion.pitch };
+  const P = motion.peek, my = THREE.MathUtils.degToRad(MOBILE_CFG.peekYaw), mp = THREE.MathUtils.degToRad(MOBILE_CFG.peekPitch);
+  let dy = motion.yaw - P.yaw, dp = motion.pitch - P.pitch;
+  if (Math.abs(dy) > my) { P.yaw += dy - Math.sign(dy) * my; dy = Math.sign(dy) * my; }
+  if (Math.abs(dp) > mp) { P.pitch += dp - Math.sign(dp) * mp; dp = Math.sign(dp) * mp; }
+  return [dy, dp];
+}
+
+// --- 双指捏合 = 往前走 / 往后退（两种模式都一样）---
+//   在原来的鼠标 / 手指处理之前先截住（capture）：第二根手指放下 → 取消拖动和点击
+const touchPts = new Map();
+let pinch = null;
+const pinchDist = () => { const [a, b] = [...touchPts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+if (MOBILE) {
+  stage.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse") return;
+    touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touchPts.size < 2) return;
+    e.stopImmediatePropagation();
+    if (!pinch) {
+      dragging = false;                    // 第一根手指的拖动 / 点击不算了
+      stage.classList.remove("dragging");
+      velocity = pitchVelocity = 0;
+      trip.drag = null;
+      pinch = { d: pinchDist() };
+    }
+  }, { capture: true });
+  stage.addEventListener("pointermove", (e) => {
+    if (!touchPts.has(e.pointerId)) return;
+    touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!pinch) return;
+    e.stopImmediatePropagation();
+    if (touchPts.size < 2) return;
+    const d = pinchDist();
+    const canWalk = started && !cine && !trip.phase && !slope && !(ending.phase && ending.phase !== "offer");
+    if (canWalk) walkBy((d - pinch.d) * MOBILE_CFG.pinchSpeed);
+    pinch.d = d;
+  }, { capture: true });
+  const up = (e) => {
+    if (!touchPts.has(e.pointerId)) return;
+    touchPts.delete(e.pointerId);
+    if (!pinch) return;
+    e.stopImmediatePropagation();          // 捏合结束时松开的手指不算"点一下"
+    if (touchPts.size === 0) pinch = null;
+  };
+  stage.addEventListener("pointerup", up, { capture: true });
+  stage.addEventListener("pointercancel", up, { capture: true });
+  // 不让浏览器自己缩放 / 滚动页面（iPhone 的双指缩放）
+  for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, (e) => e.preventDefault());
+}
+
+// --- 引导：手机两套（touch / motion），中途换模式就换成另一套的同一步 ---
+const MOBILE_GUIDE = {
+  touch: () => {
+    const G = CONFIG.guide, T = MOBILE_CFG.text;
+    return [{ role: "welcome", text: G.welcome, until: "time" }, { role: "look", text: T.lookTouch, until: "time" },
+      { role: "click", text: T.click, until: "click" }, { role: "end", text: G.end, until: "end" }];
+  },
+  motion: () => {
+    const G = CONFIG.guide, T = MOBILE_CFG.text;
+    return [{ role: "welcome", text: G.welcome, until: "time" }, { role: "look", text: T.lookMotion, until: "turn" },
+      { role: "walk", text: T.walkMotion, until: "walk" }, { role: "click", text: T.click, until: "click" },
+      { role: "end", text: G.end, until: "end" }];
+  },
+};
+const mobileGuideMode = () => (motion.on || motion.want ? "motion" : "touch");
+function mobileGuideSwitch() {
+  const mode = motion.on ? "motion" : "touch";
+  if (!guide.on || guide.mode === mode || !MOBILE_GUIDE[guide.mode]) return;
+  const role = guide.steps[guide.step].role;
+  guide.mode = mode;
+  guide.steps = MOBILE_GUIDE[mode]();
+  let i = guide.steps.findIndex((s) => s.role === role);
+  if (i < 0) i = guide.steps.findIndex((s) => s.role === "look");
+  guideNext(i);
+}
+
+// --- 声音解锁（点 start 的这一下）---
+let silentUrl = null;
+function silentWav() {   // 0.1 秒的静音（用来"解锁"每个声音）
+  const n = 800, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, "data"); v.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+}
+function unlockAudio(a) {
+  if (!a.paused) return;
+  silentUrl ||= silentWav();
+  const real = a.getAttribute("src");
+  a.src = silentUrl;
+  const p = a.play();
+  const back = () => {
+    if (a.src !== silentUrl) return;     // 这段时间里已经被用上了（换了别的声音）→ 不动它
+    a.pause();
+    if (real) a.src = real; else a.removeAttribute("src");
+  };
+  if (p && p.then) p.then(back, back); else back();
+}
+function mobileBegin() {
+  try { const ctx = new AudioContext(); if (ctx.resume) ctx.resume(); } catch (e) { /* 没有 Web Audio */ } // 共用的那个（见文件前面）
+  if (mobileAudio.Real) for (let i = 0; i < 8; i++) mobileAudio.pool.push(new mobileAudio.Real()); // 之后才建的声音用这些
+  for (const a of [...mobileAudio.els, ...mobileAudio.pool]) unlockAudio(a);
+  if (motion.want) setMotion(true, true);
+  motionBtn.classList.add("shown");
+  recentreBtn.classList.toggle("shown", motion.on);
+}
+if (MOBILE) {
+  // 手机切到后台再回来，声音会被暂停 → 下一次点屏幕的时候接着放
+  window.addEventListener("touchend", () => {
+    const c = mobileAudio.ctx;
+    if (c && c.state !== "running") c.resume();
+  }, { passive: true });
+}
+
+// --- 按钮：起始页 start with motion；右下角 MOTION ON/OFF、RECENTRE ---
+const startMotionBtn = document.getElementById("startMotion");
+const motionBtn = document.getElementById("motionBtn");
+const recentreBtn = document.getElementById("recentreBtn");
+startMotionBtn.textContent = MOBILE_CFG.text.startMotion;
+if (MOBILE) {
+  startMotionBtn.addEventListener("click", () => {
+    motion.want = true;
+    listenMotion();                     // iPhone：在这一下问权限
+    begin(false);
+  });
+  motionBtn.addEventListener("click", () => {
+    if (motion.on) return setMotion(false);
+    listenMotion().then((ok) => (ok ? setMotion(true) : centerMsg(MOBILE_CFG.text.motionFail, 2.6)));
+  });
+  // 重新对准：手机现在朝的方向 = 画的正前方
+  recentreBtn.addEventListener("click", () => {
+    if (!motionActive()) return;
+    const a = motion.anchors.street;
+    if (a) a.yaw = -motion.yaw;
+    else motion.anchors.street = { yaw: -motion.yaw, pitch: -pitchBase - motion.pitch, frame: motion.frame };
+    centerMsg(MOBILE_CFG.text.recentred, 1.6);
+  });
+}
+
+// 月亮之旅、坡道、楼梯间这些时候：RECENTRE 藏起来（只在街上用得到）
+if (MOBILE) setInterval(() => {
+  if (!started) return;
+  recentreBtn.classList.toggle("shown", motion.on && !trip.phase && !slope && !cine && !ending.phase);
+}, 250);
+
+// 📱 排版：SIMULATE 面板永远排在左上角小框下面（小框几行、多高，每个手机不一样，量出来）
+if (MOBILE) {
+  const infoEl = document.getElementById("info");
+  const placeSim = () => document.documentElement.style.setProperty("--infoB", `${Math.ceil(infoEl.getBoundingClientRect().bottom)}px`);
+  new ResizeObserver(placeSim).observe(infoEl);
+  addEventListener("resize", placeSim);
+  placeSim();
+}
+
+// 检查用（电脑上）：carpark.phone() 看手机模式的状态
+carpark.phone = () => ({ mobile: MOBILE, motion: motion.on, got: motion.got,
+  phoneYaw: Math.round(THREE.MathUtils.radToDeg(motion.yaw)), phonePitch: Math.round(THREE.MathUtils.radToDeg(motion.pitch)),
+  yaw: Math.round(THREE.MathUtils.radToDeg(yaw)), pitch: Math.round(THREE.MathUtils.radToDeg(pitch + pitchBase)),
+  fov: +camera.fov.toFixed(1), pos: [+walk.x.toFixed(1), +walk.z.toFixed(1)], guide: guide.on ? guide.steps[guide.step].role : null });
