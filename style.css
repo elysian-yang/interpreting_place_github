@@ -323,7 +323,7 @@ html.mobile #soundNote { max-width: 280px; }
 #spot.shown { opacity: 1; }
 
 /* ===== 🪧 开场引导 = 黑色 Kingston 路牌（2026-12-07，照 reference/Sign.png，用 CSS 画：直、清楚、可以半透明） =====
-   上：地点 + 坐标 / 时间天气；中左：LEVEL G；中右：每一句引导；下：WELCOME + 徽章（从 assets/signs/board.png 取）
+   上：地点 + 坐标 / 时间天气；中左：LEVEL G；中右：每一句引导；下：WELCOME + 徽章（assets/signs/crest.png）
    介绍 3 页 = 正中间的大牌；要你动手的句子（.low）= 小一点、挪到下面，让出房窗
    牌子一直是黑底白字（不跟白天 / 晚上变）。不要牌子了：用备份 旧版 4/*-路牌前.* */
 @property --bw { syntax: "<length>"; inherits: true; initial-value: 440px; }   /* 能平滑变大小 */
@@ -371,12 +371,10 @@ html.mobile #soundNote { max-width: 280px; }
 #guide .bBody { left: 34%; right: 4.5%; top: 23%; height: 55.4%; align-items: center; text-align: center; gap: 0.75em; }
 #guide .bFoot { left: 4%; right: 4%; top: 80.7%; bottom: 1.6%; flex-direction: row; align-items: center; }
 #guide .bFoot span { flex: 1; text-align: center; padding-left: 4.4em; font-size: 1em; letter-spacing: 0.5em; }
-/* 徽章：只露出 board.png 右下角那一块；黑色的部分用 screen 去掉 */
+/* 徽章：assets/signs/crest.png（从用户的路牌图里抠出来） */
 #guide .bCrest {
-  width: 3.8em; height: 3.9em; margin-right: 1.4em;
-  background: #f2f2f2;
-  -webkit-mask: url("assets/signs/board.png") 94.3% 95.9% / 786% auto no-repeat;
-  mask: url("assets/signs/board.png") 94.3% 95.9% / 786% auto no-repeat luminance;
+  width: 3em; height: 3.46em; margin-right: 1.8em;
+  background: url("assets/signs/crest.png") center / contain no-repeat;   /* 白色徽章，透明底（iPhone 不支持 luminance mask） */
 }
 #guide .guideText { font-size: 0.86em; letter-spacing: 0.13em; line-height: 1.55; white-space: pre-line; }
 #guide nav { display: flex; align-items: center; gap: 1em; }

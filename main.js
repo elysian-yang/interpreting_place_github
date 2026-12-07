@@ -648,13 +648,13 @@ const MOBILE_CFG = {
   reachBudget: 2,        // 后台算"每面镜子能拿到什么"每帧最多几毫秒（电脑 3）
   text: {
     // 2026-12-07 用户：大家不明白 "motion" 是什么 → 都改成直接说"转手机"
-    startMotion: "start by turning your phone",
+    startMotion: "start · move your phone to look",
     lookTouch: "DRAG TO LOOK AROUND · PINCH OPEN TO WALK FORWARD",
     lookMotion: "HOLD UP YOUR PHONE AND TURN WITH IT TO LOOK AROUND",
     walkMotion: "PINCH OPEN TO WALK FORWARD · PINCH CLOSED TO STEP BACK",
     click: "TAP THE WINDOW REFLECTION",
-    btnToDrag: "SWITCH TO DRAG",          // 右下角按钮：现在是转手机 → 点了换成拖动
-    btnToTurn: "SWITCH TO PHONE TURN",    //             现在是拖动 → 点了换成转手机
+    btnToDrag: "LOOK BY DRAGGING",          // 右下角按钮：现在是转手机 → 点了换成拖动
+    btnToTurn: "LOOK BY MOVING PHONE",    //             现在是拖动 → 点了换成转手机
     motionOn: "TURN AND TILT YOUR PHONE TO LOOK AROUND",
     motionOff: "DRAG WITH ONE FINGER TO LOOK AROUND",
     motionFail: "THIS PHONE CAN'T TRACK TURNING — DRAG TO LOOK",
@@ -1998,7 +1998,7 @@ function updateReach() {
 // 开场引导：① 欢迎 → ② 怎么看 / 怎么走 → ③ 点房窗（等你真的点到）→ 镜头跟碎片转一圈回来 → ④ 换角度完成建筑
 //   ①–③：画面变暗，只有房窗那一圈亮着、在闪；只能点房窗（别的玻璃、月亮先不能点）
 // ------------------------------------------------------
-// 🪧 引导 = 黑色 Kingston 路牌（CSS 画的，徽章从 assets/signs/board.png 里取）：
+// 🪧 引导 = 黑色 Kingston 路牌（CSS 画的，徽章 = assets/signs/crest.png）：
 //   上：地点 + 坐标 / 时间天气；中左：LEVEL G；中右：每一句引导（NEXT 换）；下：WELCOME + 徽章
 const guideEl = document.createElement("div");
 guideEl.id = "guide";
