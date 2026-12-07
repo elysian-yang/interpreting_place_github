@@ -89,6 +89,11 @@ html, body {
 }
 #start:hover, #startCam:hover, #startMotion:hover { background: var(--fg); color: var(--bg); }
 #intro .buttons.hidden { display: none; }
+/* 按钮下面一行很小、很淡的声音提示（用户：不要太显眼） */
+#soundNote { margin: 4px 0 0; max-width: 420px; text-align: center; font-size: 10px; letter-spacing: 0.08em; line-height: 1.6; opacity: 0.55; }
+#soundNote .mobileOnly { display: none; }
+html.mobile #soundNote .mobileOnly { display: inline; }
+html.mobile #soundNote { max-width: 280px; }
 
 /* 选了摄像头：先说明（需要空间、随时可以关掉） */
 #camNote {
@@ -317,56 +322,83 @@ html, body {
 }
 #spot.shown { opacity: 1; }
 
-/* 开场引导的文字：屏幕中间，半透明的框；下面一个小小的 SKIP */
+/* ===== 🪧 开场引导 = 黑色 Kingston 路牌（2026-12-07，照 reference/Sign.png，用 CSS 画：直、清楚、可以半透明） =====
+   上：地点 + 坐标 / 时间天气；中左：LEVEL G；中右：每一句引导；下：WELCOME + 徽章（从 assets/signs/board.png 取）
+   介绍 3 页 = 正中间的大牌；要你动手的句子（.low）= 小一点、挪到下面，让出房窗
+   牌子一直是黑底白字（不跟白天 / 晚上变）。不要牌子了：用备份 旧版 4/*-路牌前.* */
+@property --bw { syntax: "<length>"; inherits: true; initial-value: 440px; }   /* 能平滑变大小 */
 #guide {
+  --bw: min(620px, 92vw, 74vh * 1.07);
+  --fg: #f2f2f2; --bg: #000; --line: #888;   /* 牌子里的小动画、按钮：白线黑底 */
   position: fixed;
   left: 50%; top: 50%;
   transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
+  width: var(--bw);
+  aspect-ratio: 1100 / 1028;
+  font-size: calc(var(--bw) / 30);
+  color: #f2f2f2;
+  background: rgba(0, 0, 0, 0.84);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  border-radius: 0.45em;
+  box-shadow: 0 0 0 0.14em rgba(255, 255, 255, 0.16), 0 14px 40px rgba(0, 0, 0, 0.4);
   pointer-events: none;
   z-index: 3;
   opacity: 0;
-  transition: opacity 0.5s;
+  transition: opacity 0.5s, --bw 0.7s ease, top 0.7s ease;
 }
 #guide.shown { opacity: 1; }
-#guide > div {
-  padding: 16px 30px;
-  max-width: 80vw;
-  text-align: center;
-  font-size: 17px;
-  line-height: 1.6;
-  letter-spacing: 0.25em;
-  color: var(--fg);
-  background: color-mix(in srgb, var(--bg) 55%, transparent);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  border: 1px solid var(--fg);
+#guide.low {
+  --bw: min(440px, 88vw, 48vh * 1.07);
+  top: calc(100vh - var(--bw) / 1.07 / 2 - 7vh);
 }
+/* 两道白条 */
+#guide::before, #guide::after {
+  content: "";
+  position: absolute;
+  left: 2.6%; right: 2.6%;
+  height: 2.3%;
+  border-radius: 99px;
+  background: #f2f2f2;
+}
+#guide::before { top: 20.6%; }
+#guide::after { top: 78.4%; }
+#guide > div { position: absolute; display: flex; flex-direction: column; justify-content: center; }
+#guide .bTop  { left: 4%; right: 4%; top: 2%; height: 18.6%; align-items: center; text-align: center; font-size: 0.72em; letter-spacing: 0.16em; line-height: 1.8; }
+#guide .bName { left: 6.5%; width: 26%; top: 23%; height: 55.4%; align-items: flex-start; line-height: 1; }
+#guide .bName span { font-size: 1.3em; letter-spacing: 0.16em; }
+#guide .bName b { font-weight: 400; font-size: 5.4em; margin-top: 0.06em; }
+#guide .bBody { left: 34%; right: 4.5%; top: 23%; height: 55.4%; align-items: center; text-align: center; gap: 0.75em; }
+#guide .bFoot { left: 4%; right: 4%; top: 80.7%; bottom: 1.6%; flex-direction: row; align-items: center; }
+#guide .bFoot span { flex: 1; text-align: center; padding-left: 4.4em; font-size: 1em; letter-spacing: 0.5em; }
+/* 徽章：只露出 board.png 右下角那一块；黑色的部分用 screen 去掉 */
+#guide .bCrest {
+  width: 3.8em; height: 3.9em; margin-right: 1.4em;
+  background: #f2f2f2;
+  -webkit-mask: url("assets/signs/board.png") 94.3% 95.9% / 786% auto no-repeat;
+  mask: url("assets/signs/board.png") 94.3% 95.9% / 786% auto no-repeat luminance;
+}
+#guide .guideText { font-size: 0.86em; letter-spacing: 0.13em; line-height: 1.55; white-space: pre-line; }
+#guide nav { display: flex; align-items: center; gap: 1em; }
 #guide button {
   pointer-events: auto;
   background: none;
-  color: var(--fg);
-  border: 1px solid var(--line);
+  color: #f2f2f2;
+  border: 1px solid #f2f2f2;
   font: inherit;
-  font-size: 10px;
+  font-size: 0.66em;
   letter-spacing: 0.3em;
-  padding: 4px 12px;
+  padding: 0.4em 1.1em;
   cursor: pointer;
-  opacity: 0.8;
 }
-#guide button:hover { background: var(--fg); color: var(--bg); }
-#guide .guideText { white-space: pre-line; }   /* 开场介绍里的 \n = 换行 */
-/* NEXT（跳过这一句）+ 旁边小一点、淡一点的 SKIP ALL（跳过全部） */
-#guide nav { display: flex; align-items: center; gap: 14px; }
-#guide button.skipAll { border-color: transparent; font-size: 9px; opacity: 0.5; }
-#guide button.skipAll:hover { opacity: 0.9; }
+#guide button:hover { background: #f2f2f2; color: #000; }
+#guide button.skipAll { border-color: transparent; font-size: 0.56em; opacity: 0.5; }
+#guide button.skipAll:hover { opacity: 0.9; background: none; color: #f2f2f2; }
+#guide .guideAnim.head, #guide .guideAnim.lean, #guide .guideAnim.phone, #guide .guideAnim.finger { display: block; }
+#guide .guideAnim svg { width: 9em; height: auto; }
 
 /* 引导文字上面的小动画（main.js 的 GUIDE_ANIMS）：线条 = 线色，"实心"的地方 = 背景色，一直重复 */
-#guide > div.guideAnim { display: none; padding: 10px 18px 4px; }
-#guide > div.guideAnim.head, #guide > div.guideAnim.lean, #guide > div.guideAnim.phone, #guide > div.guideAnim.finger { display: block; }
+.guideAnim { display: none; }
 .guideAnim svg { display: block; width: 200px; height: 124px; overflow: visible; }
 .guideAnim svg path, .guideAnim svg rect, .guideAnim svg circle {
   fill: none; stroke: var(--fg); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
@@ -637,7 +669,9 @@ html.mobile #mobileBtns {
 #recentreBtn { border-color: var(--line); }
 
 /* 文字框：竖屏窄，要能换行、字小一点 */
-html.mobile #guide > div { max-width: 86vw; padding: 14px 18px; font-size: 14px; letter-spacing: 0.18em; }
+html.mobile #guide { --bw: min(400px, 94vw, 62vh * 1.07); }
+html.mobile #guide.low { --bw: min(340px, 86vw, 44vh * 1.07); top: calc(100vh - var(--bw) / 1.07 / 2 - var(--sb) - 96px); }
+html.mobile #guide .guideAnim svg { width: 8em; height: auto; }
 html.mobile #centerMsg { white-space: normal; width: max-content; max-width: 86vw; text-align: center; padding: 14px 18px; font-size: 14px; letter-spacing: 0.18em; line-height: 1.5; }
 html.mobile #glassTip { display: none; }   /* 手机上没有"悬停"，点了以后看屏幕中间的话 */
 

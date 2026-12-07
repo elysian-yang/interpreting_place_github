@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <!-- 📱 手机：不让页面被缩放（双指捏合是游戏里的"走路"） -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Level 1</title>
+  <title>Level G</title>
   <link rel="stylesheet" href="style.css" />
   <!-- 字体：木板上的手写字（Caveat）+ 游戏里的字（Hammersmith One，像伦敦地铁的 Johnston 字） -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,13 +30,15 @@
 
   <!-- 起始页：白底，点 start 后变黑 -->
   <div id="intro">
-    <h1>Level 1</h1>
+    <h1>Level G</h1>
     <div class="buttons">
       <button id="start">start</button>
       <button id="startCam">start with camera</button>
       <!-- 📱 只在手机上出现（style.css 的 html.mobile）：转动手机看四周 -->
       <button id="startMotion">start by turning your phone</button>
     </div>
+    <!-- 声音提示：不管跳不跳过引导都会看到；手机多半句"关掉静音" -->
+    <p id="soundNote">SOUND IS AN IMPORTANT PART OF THIS GAME — PLEASE TURN YOUR SOUND ON OR WEAR HEADPHONES<span class="mobileOnly"> · TURN OFF SILENT MODE</span>.</p>
     <p id="status"></p>
     <!-- 选了摄像头：先说明一下（需要空间，随时可以关掉摄像头） -->
     <div id="camNote" class="hidden">

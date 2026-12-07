@@ -238,6 +238,13 @@ const CONFIG = {
     cameraOn: "CAMERA ON — MOVE YOUR HEAD TO LOOK, HOLD ONE FINGER STILL TO BUILD",
     cameraFail: "CAMERA UNAVAILABLE — STILL USING THE MOUSE",
   },
+  // 🪧 开场引导的黑色 Kingston 路牌上固定的字（2026-12-07；只有引导用，进游戏以后都是原来的样子）
+  board: {
+    place: "KINGSTON UPON THAMES",
+    coords: "51°24'36.5\"N  0°18'01.4\"W",
+    name: ["LEVEL", "G"],
+    foot: "WELCOME",
+  },
   minNew: 0.25,        // 一下至少要看到多少新的才算数（正常一下的几分之几）：挪一点点刷次数不算
   minAngle: 7,         // 同一块玻璃，这一下和之前每一下的角度至少差几度（玻璃在 45–70 m 外：7° ≈ 横着走 6–8 m）
   // --- 开场引导（2026-12-01，用户的草图 reference/introduction.jpg）---
@@ -250,9 +257,9 @@ const CONFIG = {
     turnNeed: 25,      // 摄像头：头往左 / 右转够多少度才换下一句（用户：轻轻一动就换太快）
     walkNeed: 1.5,     // 摄像头：往前 / 往后走够多少米才换下一句
     dim: 0.6,          // 画面变多暗（0~1），房窗那一圈不暗
-    // 开场介绍（2026-12-07 用户定）：3 页；\n = 换行
+    // 开场介绍（2026-12-07 用户定）：3 页；\n = 换行。地点、坐标、时间天气在路牌最上面一格（boardTop()）
     intro: [
-      { text: "LEVEL 1\nKINGSTON UPON THAMES\n51°24'36.5\"N  0°18'01.4\"W" },
+      { text: "YOU ARE STANDING ON A STREET CORNER IN KINGSTON UPON THAMES." },
       { text: "A BUILDING STANDS HERE, BUT YOU CAN ONLY SEE IT IN THE REFLECTIONS.\nFIND EVERYTHING AROUND YOU THAT REFLECTS, AND PIECE IT BACK TOGETHER." },
       { text: "THE STREET FOLLOWS KINGSTON'S REAL TIME AND WEATHER —\nCOME BACK AT NIGHT, OR IN THE RAIN." },
     ],
@@ -1991,8 +1998,14 @@ function updateReach() {
 // 开场引导：① 欢迎 → ② 怎么看 / 怎么走 → ③ 点房窗（等你真的点到）→ 镜头跟碎片转一圈回来 → ④ 换角度完成建筑
 //   ①–③：画面变暗，只有房窗那一圈亮着、在闪；只能点房窗（别的玻璃、月亮先不能点）
 // ------------------------------------------------------
+// 🪧 引导 = 黑色 Kingston 路牌（CSS 画的，徽章从 assets/signs/board.png 里取）：
+//   上：地点 + 坐标 / 时间天气；中左：LEVEL G；中右：每一句引导（NEXT 换）；下：WELCOME + 徽章
 const guideEl = document.createElement("div");
 guideEl.id = "guide";
+guideEl.className = "board";
+guideEl.innerHTML = `<div class="bTop"></div><div class="bName"><span>${CONFIG.board.name[0]}</span><b>${CONFIG.board.name[1]}</b></div>` +
+  `<div class="bBody"></div><div class="bFoot"><span>${CONFIG.board.foot}</span><i class="bCrest"></i></div>`;
+const guideTop = guideEl.querySelector(".bTop"), guideBody = guideEl.querySelector(".bBody");
 const guideText = document.createElement("div");
 guideText.className = "guideText";
 const guideBtns = document.createElement("nav");   // NEXT（跳过这一句）+ 小的 SKIP ALL（跳过全部）
@@ -2003,7 +2016,7 @@ guideNextBtn.textContent = CONFIG.guide.next;
 guideSkipAll.textContent = CONFIG.guide.skipAll;
 guideSkipAll.className = "skipAll";
 guideBtns.append(guideNextBtn, guideSkipAll);
-guideEl.append(guideText, guideBtns);
+guideBody.append(guideText, guideBtns);
 
 // 文字上面的小动画（2026-12-07 用户："向左向右"光看字不明白 → 配一个简单的、一直重复的线条小动画）
 //   head  = 摄像头：从背后看你坐在屏幕前，头往左 / 往右挪，屏幕里的街往反方向滑
@@ -2012,7 +2025,7 @@ guideEl.append(guideText, guideBtns);
 //   动作在 style.css 的 @keyframes ga*；颜色跟着背景（线 = --fg）
 const guideAnim = document.createElement("div");
 guideAnim.className = "guideAnim";
-guideEl.prepend(guideAnim);
+guideBody.prepend(guideAnim);
 // 一排高低不同的小房子（屏幕里的"街"），从 x0 画到 x1
 function animSkyline(x0, x1, base, h) {
   let d = `M${x0} ${base}`, x = x0, i = 0;
@@ -2152,6 +2165,8 @@ function updateGuide(t) {
   //   只有"要你动到位"的句子（turn / walk）和"点房窗"会自己往下
 
   guideText.textContent = st.text;
+  guideTop.innerHTML = boardTop();
+  guideEl.classList.toggle("low", !st.role.startsWith("intro"));   // 要你动手的句子：牌子小一点、往下挪，让出房窗
   guideNextBtn.textContent = st.until === "end" ? G.ok : G.next;
   setGuideAnim(st.anim);
   guideEl.classList.add("shown");
@@ -3027,11 +3042,14 @@ async function boardCanvas(c, write) {
     px[i + 3] = Math.min(255, px[i + 3] * 3);   // 木头本身有点半透明 → 变实心（只留边缘的抗锯齿），后面的线不会透过来
   }
   sx.putImageData(d, 0, 0);
-  const W = x1 - x0 + 1, H = y1 - y0 + 1;
+  // c.scale：导出用（carpark.boardImages），木头放大，字按大尺寸重新刻，字才清楚
+  const k = c.scale || 1;
+  const W = Math.round((x1 - x0 + 1) * k), H = Math.round((y1 - y0 + 1) * k);
   const cv = document.createElement("canvas");
   cv.width = W; cv.height = H;
   const ctx = cv.getContext("2d");
-  ctx.drawImage(src, -x0, -y0);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, -x0 * k, -y0 * k, w0 * k, h0 * k);
 
   ctx.globalCompositeOperation = "source-atop";   // 只画在木头上
   ctx.textAlign = "center";
@@ -3108,17 +3126,19 @@ function playShatter() { shatterSound.currentTime = 0; shatterSound.play().catch
 const plankEl = document.createElement("canvas");
 plankEl.id = "plank";
 document.body.appendChild(plankEl);
+// 刻好字的木板图（c = CONFIG.plank；导出时多一个 scale）
+const plankBoard = (c) => boardCanvas(c, (ctx, W, H, carve) => {
+  const line = (text, size, y) => {
+    ctx.font = `700 ${size}px "${c.font}"`;
+    const fit = Math.min(1, (W * 0.8) / ctx.measureText(text).width); // 太长就缩小
+    carve(text, size * fit, W / 2, y);
+  };
+  line(c.title, H * 0.21, H * 0.44);
+  line(c.sub, H * 0.105, H * 0.67);
+});
 async function buildPlank() {
   const c = CONFIG.plank;
-  const cv = await boardCanvas(c, (ctx, W, H, carve) => {
-    const line = (text, size, y) => {
-      ctx.font = `700 ${size}px "${c.font}"`;
-      const fit = Math.min(1, (W * 0.8) / ctx.measureText(text).width); // 太长就缩小
-      carve(text, size * fit, W / 2, y);
-    };
-    line(c.title, H * 0.21, H * 0.44);
-    line(c.sub, H * 0.105, H * 0.67);
-  });
+  const cv = await plankBoard(c);
   plank.canvas = cv;
   plankEl.width = cv.width; plankEl.height = cv.height;
   plankEl.getContext("2d").drawImage(cv, 0, 0);
@@ -3190,24 +3210,26 @@ finishBtn.addEventListener("click", (e) => { e.stopPropagation(); finishHistory(
 const mooSound = new Audio(CONFIG.history.moo);
 mooSound.preload = "auto";
 
+// 刻好字的历史木板图（c = CONFIG.history；导出时多一个 scale）
+const historyBoard = (c) => boardCanvas(c, (ctx, W, H, carve) => {
+  // 按木板宽度自动换行，整段在木板中间
+  const size = W * c.textSize, lh = size * 1.18;
+  ctx.font = `700 ${size}px "${c.font}"`;
+  const lines = [];
+  for (const para of c.text.split("\n")) {
+    let cur = "";
+    for (const word of para.split(" ")) {
+      const test = cur ? cur + " " + word : word;
+      if (ctx.measureText(test).width > W * 0.74 && cur) { lines.push(cur); cur = word; } else cur = test;
+    }
+    lines.push(cur);
+  }
+  const top = H * 0.5 - ((lines.length - 1) * lh) / 2;
+  lines.forEach((l, i) => carve(l, size, W / 2, top + i * lh));
+});
 async function buildHistory() {
   const c = CONFIG.history;
-  const cv = await boardCanvas(c, (ctx, W, H, carve) => {
-    // 按木板宽度自动换行，整段在木板中间
-    const size = W * c.textSize, lh = size * 1.18;
-    ctx.font = `700 ${size}px "${c.font}"`;
-    const lines = [];
-    for (const para of c.text.split("\n")) {
-      let cur = "";
-      for (const word of para.split(" ")) {
-        const test = cur ? cur + " " + word : word;
-        if (ctx.measureText(test).width > W * 0.74 && cur) { lines.push(cur); cur = word; } else cur = test;
-      }
-      lines.push(cur);
-    }
-    const top = H * 0.5 - ((lines.length - 1) * lh) / 2;
-    lines.forEach((l, i) => carve(l, size, W / 2, top + i * lh));
-  });
+  const cv = await historyBoard(c);
   histCanvas.width = cv.width; histCanvas.height = cv.height;
   histCanvas.getContext("2d").drawImage(cv, 0, 0);
   hist.mesh = boardMesh(cv, c.width, false);
@@ -3879,6 +3901,24 @@ fetchWeather();
 setInterval(fetchWeather, CONFIG.env.refresh * 60000);
 
 // 伦敦现在几点（一天里的第几分钟）
+// 🪧 路牌最上面一格：地点 + 坐标 / 此刻的时间 + 天气（跟着 SIMULATE）
+function boardTop() {
+  const B = CONFIG.board, m = Math.floor(env.minutes ?? londonMinutes());
+  const time = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return `${B.place}&nbsp;&nbsp;${B.coords}<br>${env.sim ? "SIMULATED " : ""}${time} · ${env.label || ""}`;
+}
+
+// （旧）开场第一页的第二句：此刻的时间 + 天气；现在不用了（时间天气在路牌上），留着
+function nowLine() {
+  const m = Math.floor(env.minutes ?? londonMinutes());
+  const time = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  if (!env.known || !env.w) return `IT IS ${time} HERE.`;
+  const sky = env.rainingNow ? "IT IS RAINING"
+    : env.humidity >= CONFIG.env.humid ? "THE AIR IS DAMP"
+    : env.w.code <= 1 ? "THE SKY IS CLEAR" : "IT IS CLOUDY";
+  return `IT IS ${time} HERE, AND ${sky}.`;
+}
+
 function londonMinutes() {
   const p = new Intl.DateTimeFormat("en-GB", { timeZone: CONFIG.env.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .formatToParts(new Date());
@@ -3925,6 +3965,7 @@ function updateEnv(dt) {
     : rainingNow || w.recent > 0.1 ? "full"
     : w.humidity >= CONFIG.env.humid ? "small" : "none";
   env.humidity = w.humidity;
+  env.known = known; env.rainingNow = rainingNow;   // 开场第一页那句用（nowLine）
   const sunnyDay = code <= 1 && !rainingNow;
   env.lit = skyAt(env.minutes, sunnyDay ? sky.sunny : sky.cloudy);
   env.clear = known && sunnyDay;             // 晴天（月亮最清楚）
@@ -6097,6 +6138,8 @@ window.addEventListener("keydown", (e) => {
 window.carpark = {
   // 检查引导的小动画：showGuide("camera", 1) = 摄像头那套第 2 句（头左右）；("camera", 2) 往前靠；("motion", 1) 转手机
   showGuide: (mode = "camera", step = 1) => { endGuide(); startGuide(mode); guideNext(step); return guide.steps[step].text; },
+  // 导出两块木板（连字）：放大 scale 倍重新刻字，返回 [名字木板, 历史木板] 两张 canvas
+  boardImages: (scale = 1) => Promise.all([plankBoard({ ...CONFIG.plank, scale }), historyBoard({ ...CONFIG.history, scale })]),
   guideState: () => (guide.on ? `${guide.mode} ${guide.step}/${guide.steps.length - 1} ${guide.steps[guide.step].role}` : "off"),
   reveal: (name) => { const m = mirrors.find((x) => x.name === name) || mirrors[0]; if (m) reveal(m); },
   // revealAll(n)：分成 n 块、从各块玻璃飞来（像真的玩过一样，检查大结局的倒放用）
