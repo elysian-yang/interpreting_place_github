@@ -245,17 +245,16 @@ const CONFIG = {
   //   鼠标一套、摄像头一套文字；随时可以 SKIP
   guide: {
     glass: "houses",   // 引导你点的第一块玻璃（站在起点就看得到楼）
-    read: 3.5,         // 按时间换的句子停几秒
+    // 读的句子不按秒数自动翻页，等你点 NEXT（2026-12-07 用户：不是母语的人读不了那么快）
     minRead: 2,        // 要你动到位才换的句子，至少停几秒（读得完）
     turnNeed: 25,      // 摄像头：头往左 / 右转够多少度才换下一句（用户：轻轻一动就换太快）
     walkNeed: 1.5,     // 摄像头：往前 / 往后走够多少米才换下一句
-    endTime: 4.5,      // 最后一句停几秒
     dim: 0.6,          // 画面变多暗（0~1），房窗那一圈不暗
-    // 开场介绍（2026-12-07 用户定）：3 页，每页停 read 秒；\n = 换行
+    // 开场介绍（2026-12-07 用户定）：3 页；\n = 换行
     intro: [
-      { text: "LEVEL 1\nKINGSTON UPON THAMES\n51°24'36.5\"N  0°18'01.4\"W", read: 4.5 },
-      { text: "A BUILDING STANDS HERE, BUT YOU CAN ONLY SEE IT IN THE REFLECTIONS.\nFIND EVERYTHING AROUND YOU THAT REFLECTS, AND PIECE IT BACK TOGETHER.", read: 7 },
-      { text: "THE STREET FOLLOWS KINGSTON'S REAL TIME AND WEATHER —\nCOME BACK AT NIGHT, OR IN THE RAIN.", read: 5.5 },
+      { text: "LEVEL 1\nKINGSTON UPON THAMES\n51°24'36.5\"N  0°18'01.4\"W" },
+      { text: "A BUILDING STANDS HERE, BUT YOU CAN ONLY SEE IT IN THE REFLECTIONS.\nFIND EVERYTHING AROUND YOU THAT REFLECTS, AND PIECE IT BACK TOGETHER." },
+      { text: "THE STREET FOLLOWS KINGSTON'S REAL TIME AND WEATHER —\nCOME BACK AT NIGHT, OR IN THE RAIN." },
     ],
     lookMouse: "DRAG TO LOOK AROUND · SCROLL TO MOVE CLOSER",
     lookCamera: "‹   MOVE YOUR HEAD LEFT OR RIGHT TO LOOK AROUND   ›",
@@ -263,6 +262,7 @@ const CONFIG = {
     clickMouse: "CLICK THE WINDOW REFLECTION",
     clickCamera: "SHOW ONE FINGER — STOP ON THE WINDOW REFLECTION AND HOLD STILL TO BUILD",
     end: "CHANGE YOUR ANGLE TO COMPLETE THE BUILDING",
+    ok: "OK",              // 最后一句的按钮：点了引导结束
     next: "NEXT",          // 只跳过这一句（2026-12-07 用户：原来 SKIP 一下跳过全部，很多人就错过了怎么玩）
     skipAll: "SKIP ALL",   // 小一点、淡一点：跳过整个引导（给玩过的人）
   },
@@ -2074,18 +2074,18 @@ const spotEl = document.createElement("div");
 spotEl.id = "spot";
 document.body.append(spotEl, guideEl);
 
-// 每一句什么时候换：time = 停够 read 秒；turn = 头转够 turnNeed 度；walk = 走够 walkNeed 米；
+// 每一句什么时候换：next = 等你点 NEXT；turn = 头转够 turnNeed 度；walk = 走够 walkNeed 米；
 //   click = 点到房窗；end = 最后一句
 const guide = { on: false, mode: "mouse", steps: [], step: 0, t0: 0, clicked: false, yaw0: 0, pos0: new THREE.Vector3() };
 // 开场介绍的 3 页（每一套引导都从这里开始）
-const introSteps = () => CONFIG.guide.intro.map((p, i) => ({ role: "intro" + i, text: p.text, read: p.read, until: "time" }));
+const introSteps = () => CONFIG.guide.intro.map((p, i) => ({ role: "intro" + i, text: p.text, until: "next" }));
 // 电脑两套：mouse / camera（role = 这一句是干什么的，换模式时找同一句）
 function deskSteps(mode) {
   const G = CONFIG.guide;
   return mode === "camera"
     ? [...introSteps(), { role: "look", text: G.lookCamera, until: "turn", anim: "head" }, { role: "walk", text: G.walkCamera, until: "walk", anim: "lean" },
        { role: "click", text: G.clickCamera, until: "click", anim: "finger" }, { role: "end", text: G.end, until: "end" }]
-    : [...introSteps(), { role: "look", text: G.lookMouse, until: "time" },
+    : [...introSteps(), { role: "look", text: G.lookMouse, until: "next" },
        { role: "click", text: G.clickMouse, until: "click" }, { role: "end", text: G.end, until: "end" }];
 }
 // 中途换了一套（摄像头关掉 / 手机换拖动）：换成新的那套里同一句（没有同一句就到"怎么看"那句）
@@ -2122,6 +2122,15 @@ guideNextBtn.addEventListener("click", () => {
   guideNext(st.until === "click" ? last : guide.step + 1);
 });
 guideSkipAll.addEventListener("click", endGuide);
+// 手指光标停在 NEXT / SKIP ALL 上也能点（摄像头模式）
+function overGuideBtn(x, y) {
+  if (!guide.on || !guideEl.classList.contains("shown")) return null;
+  for (const [b, name] of [[guideNextBtn, "guideNext"], [guideSkipAll, "guideSkipAll"]]) {
+    const r = b.getBoundingClientRect();
+    if (x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 12 && y <= r.bottom + 12) return name;
+  }
+  return null;
+}
 // 引导的时候（还没到最后一句）：只能点房窗
 const guideEnding = () => guide.steps[guide.step] && guide.steps[guide.step].until === "end";
 const guideBlocks = (m) => guide.on && !guideEnding() && m && m.name !== CONFIG.guide.glass;
@@ -2137,12 +2146,13 @@ function updateGuide(t) {
     guideNext(last);
     return;
   }
-  if (st.until === "time" && s > (st.read || G.read)) return guideNext(guide.step + 1);
   if (st.until === "turn" && s > G.minRead && Math.abs(yaw - guide.yaw0) > THREE.MathUtils.degToRad(G.turnNeed)) return guideNext(guide.step + 1);
   if (st.until === "walk" && s > G.minRead && camera.position.distanceTo(guide.pos0) > G.walkNeed) return guideNext(guide.step + 1);
-  if (st.until === "end" && s > G.endTime) return endGuide();
+  // 读的句子（介绍、怎么看、最后一句）不自动翻页，等你点 NEXT / OK（用户：不是母语的人读不了那么快）；
+  //   只有"要你动到位"的句子（turn / walk）和"点房窗"会自己往下
 
   guideText.textContent = st.text;
+  guideNextBtn.textContent = st.until === "end" ? G.ok : G.next;
   setGuideAnim(st.anim);
   guideEl.classList.add("shown");
 
@@ -5963,6 +5973,7 @@ function updateHand(dt) {
   const eb = overEndButton(hand.x, hand.y);                  // 结局的按钮：ENTER THE UNDERGROUND / START AGAIN
   const m = eb ? eb : ending.phase && ending.phase !== "offer" ? null
     : overFinish(hand.x, hand.y) ? "finish"            // 历史木板上的 FINISH
+    : overGuideBtn(hand.x, hand.y) ? overGuideBtn(hand.x, hand.y)   // 引导的 NEXT / SKIP ALL
     : trip.phase ? tripUnder(at) : cine || slope ? null : moonUnder(at) ? moon : glassUnder(at);
   handCursor.classList.toggle("over", !!m);
   if (!trip.phase && !eb && !ending.phase) setTip(m, hand.x, hand.y, true);      // D：玻璃旁边的小字
@@ -5975,6 +5986,8 @@ function updateHand(dt) {
       hand.dwellOn = null;
       hand.dwellT = 0;
       if (m === "finish") finishHistory();
+      else if (m === "guideNext") guideNextBtn.click();
+      else if (m === "guideSkipAll") guideSkipAll.click();
       else if (m === "enter") enterUnderground();
       else if (m === "again") location.reload();
       else if (typeof m === "string") tripClick(m);  // 月亮之旅里的月亮 / 月坑镜子
@@ -6623,7 +6636,7 @@ if (MOBILE) {
 const MOBILE_GUIDE = {
   touch: () => {
     const G = CONFIG.guide, T = MOBILE_CFG.text;
-    return [...introSteps(), { role: "look", text: T.lookTouch, until: "time" },
+    return [...introSteps(), { role: "look", text: T.lookTouch, until: "next" },
       { role: "click", text: T.click, until: "click" }, { role: "end", text: G.end, until: "end" }];
   },
   motion: () => {
