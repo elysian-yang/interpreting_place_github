@@ -359,6 +359,39 @@ html, body {
 }
 #guide button:hover { background: var(--fg); color: var(--bg); }
 
+/* 引导文字上面的小动画（main.js 的 GUIDE_ANIMS）：线条 = 线色，"实心"的地方 = 背景色，一直重复 */
+#guide > div.guideAnim { display: none; padding: 10px 18px 4px; }
+#guide > div.guideAnim.head, #guide > div.guideAnim.lean, #guide > div.guideAnim.phone, #guide > div.guideAnim.finger { display: block; }
+.guideAnim svg { display: block; width: 200px; height: 124px; overflow: visible; }
+.guideAnim svg path, .guideAnim svg rect, .guideAnim svg circle {
+  fill: none; stroke: var(--fg); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
+.guideAnim svg .gaFill { fill: var(--bg); }
+.guideAnim svg .gaArrow { opacity: 0.6; }
+/* 头左右挪（从背后看），屏幕里的街往反方向滑 */
+.guideAnim.head .gaHead  { animation: gaHead 3.2s ease-in-out infinite; }
+.guideAnim.head .gaSlide { animation: gaHeadView 3.2s ease-in-out infinite; }
+@keyframes gaHead     { 0%, 8%, 100% { transform: translateX(0); } 28%, 42% { transform: translateX(-24px); } 62%, 78% { transform: translateX(24px); } }
+@keyframes gaHeadView { 0%, 8%, 100% { transform: translateX(0); } 28%, 42% { transform: translateX(30px); } 62%, 78% { transform: translateX(-30px); } }
+/* 身体往屏幕靠近、再往后靠（绕着屁股转） */
+.guideAnim.lean .gaLean { transform-origin: 70px 104px; animation: gaLean 3.2s ease-in-out infinite; }
+@keyframes gaLean { 0%, 10%, 100% { transform: rotate(0deg); } 32%, 48% { transform: rotate(26deg); } 70%, 84% { transform: rotate(-12deg); } }
+/* 手机沿着弧线往左 / 往右转（转轴在手机下面很远的地方 = 人转身），手机里的街跟着滑 */
+.guideAnim.phone .gaPhone { transform-origin: 100px 232px; animation: gaPhone 3.4s ease-in-out infinite; }
+.guideAnim.phone .gaSlide { animation: gaPhoneView 3.4s ease-in-out infinite; }
+@keyframes gaPhone     { 0%, 8%, 100% { transform: rotate(0deg); } 28%, 42% { transform: rotate(-20deg); } 62%, 78% { transform: rotate(20deg); } }
+@keyframes gaPhoneView { 0%, 8%, 100% { transform: translateX(0); } 28%, 42% { transform: translateX(26px); } 62%, 78% { transform: translateX(-26px); } }
+/* 一根手指：手和小圆点一起从左边移到窗上 → 停住，一圈慢慢画满 → 窗亮一下 → 回去重来 */
+.guideAnim.finger .gaMove  { animation: gaFingerMove 4s ease-in-out infinite; }
+.guideAnim.finger .gaDot   { fill: var(--fg); }
+.guideAnim.finger .gaRing  { stroke-width: 2.4; stroke-dasharray: 69.2; transform-origin: 93px 30px; transform: rotate(-90deg);
+                             animation: gaFingerRing 4s linear infinite; }
+.guideAnim.finger .gaGlass { fill: var(--fg); fill-opacity: 0; animation: gaFingerGlass 4s ease-out infinite; }
+@keyframes gaFingerMove  { 0% { transform: translateX(-60px); } 25%, 85% { transform: translateX(0); } 100% { transform: translateX(-60px); } }
+@keyframes gaFingerRing  { 0%, 30% { stroke-dashoffset: 69.2; opacity: 1; } 68% { stroke-dashoffset: 0; opacity: 1; } 80%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes gaFingerGlass { 0%, 67% { fill-opacity: 0; } 70% { fill-opacity: 0.55; } 90%, 100% { fill-opacity: 0; } }
+html.mobile .guideAnim svg { width: 170px; height: 105px; }
+
 /* 门：换成用户画的门的图（贴着框的底边） */
 #portal.door {
   border: none;

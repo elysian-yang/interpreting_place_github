@@ -634,14 +634,17 @@ const MOBILE_CFG = {
   rayMax: 900,           // 大结局同时最多几条声线（电脑 1600）
   reachBudget: 2,        // 后台算"每面镜子能拿到什么"每帧最多几毫秒（电脑 3）
   text: {
-    startMotion: "start with motion",
+    // 2026-12-07 用户：大家不明白 "motion" 是什么 → 都改成直接说"转手机"
+    startMotion: "start by turning your phone",
     lookTouch: "DRAG TO LOOK AROUND · PINCH OPEN TO WALK FORWARD",
-    lookMotion: "‹   TURN AROUND WITH YOUR PHONE TO LOOK   ›",
+    lookMotion: "HOLD UP YOUR PHONE AND TURN WITH IT TO LOOK AROUND",
     walkMotion: "PINCH OPEN TO WALK FORWARD · PINCH CLOSED TO STEP BACK",
     click: "TAP THE WINDOW REFLECTION",
-    motionOn: "MOTION ON — TURN AND TILT YOUR PHONE TO LOOK",
-    motionOff: "MOTION OFF — DRAG TO LOOK",
-    motionFail: "MOTION SENSOR UNAVAILABLE — DRAG TO LOOK",
+    btnToDrag: "SWITCH TO DRAG",          // 右下角按钮：现在是转手机 → 点了换成拖动
+    btnToTurn: "SWITCH TO PHONE TURN",    //             现在是拖动 → 点了换成转手机
+    motionOn: "TURN AND TILT YOUR PHONE TO LOOK AROUND",
+    motionOff: "DRAG WITH ONE FINGER TO LOOK AROUND",
+    motionFail: "THIS PHONE CAN'T TRACK TURNING — DRAG TO LOOK",
     recentred: "THE STREET IS NOW IN FRONT OF YOU",
   },
 };
@@ -1989,6 +1992,72 @@ const guideSkip = document.createElement("button");
 guideSkip.type = "button";
 guideSkip.textContent = CONFIG.guide.skip;
 guideEl.append(guideText, guideSkip);
+
+// 文字上面的小动画（2026-12-07 用户："向左向右"光看字不明白 → 配一个简单的、一直重复的线条小动画）
+//   head  = 摄像头：从背后看你坐在屏幕前，头往左 / 往右挪，屏幕里的街往反方向滑
+//   lean  = 摄像头：从侧面看，身体往屏幕靠近、再往后靠
+//   phone = 手机：举着手机沿一道弧线往左 / 往右转，手机里的街跟着滑
+//   动作在 style.css 的 @keyframes ga*；颜色跟着背景（线 = --fg）
+const guideAnim = document.createElement("div");
+guideAnim.className = "guideAnim";
+guideEl.prepend(guideAnim);
+// 一排高低不同的小房子（屏幕里的"街"），从 x0 画到 x1
+function animSkyline(x0, x1, base, h) {
+  let d = `M${x0} ${base}`, x = x0, i = 0;
+  const hs = [0.45, 0.8, 0.3, 1, 0.55, 0.7, 0.35, 0.9];
+  while (x < x1) {
+    const w = 10 + (i * 7) % 9, top = base - h * hs[i % hs.length];
+    d += ` L${x} ${top} L${x + w} ${top} L${x + w} ${base}`;
+    x += w + 3; i++;
+    d += ` L${x} ${base}`;
+  }
+  return d;
+}
+const GUIDE_ANIMS = {
+  head: `<svg viewBox="0 0 200 124">
+    <defs><clipPath id="gaScr1"><rect x="42" y="10" width="116" height="66"/></clipPath></defs>
+    <rect x="40" y="8" width="120" height="70" rx="3"/>
+    <g clip-path="url(#gaScr1)"><path class="gaSlide" d="${animSkyline(-60, 260, 62, 36)} M-60 62 L260 62"/></g>
+    <path d="M100 78 L100 88 M86 88 L114 88"/>
+    <path class="gaFill" d="M58 124 Q100 92 142 124 Z"/>
+    <g class="gaHead"><circle class="gaFill" cx="100" cy="94" r="15"/><path d="M92 107 L92 112 M108 107 L108 112"/></g>
+    <path class="gaArrow" d="M40 104 L30 104 M35 99 L30 104 L35 109 M160 104 L170 104 M165 99 L170 104 L165 109"/>
+  </svg>`,
+  lean: `<svg viewBox="0 0 200 124">
+    <path d="M150 22 L158 22 L158 80 L150 80 Z M154 80 L154 98 M140 98 L170 98 M120 98 L190 98"/>
+    <path d="M40 120 L86 120 M60 120 L60 106"/>
+    <g class="gaLean"><circle class="gaFill" cx="70" cy="44" r="13"/><path d="M82 46 L86 49 L82 50"/>
+      <path d="M70 57 L70 104 M70 66 L88 82 L96 76"/></g>
+    <path class="gaArrow" d="M98 20 L134 20 M128 15 L134 20 L128 25 M104 15 L98 20 L104 25"/>
+  </svg>`,
+  // finger = 摄像头点击：伸出一根食指，屏幕上的小圆点跟着手移到窗上 → 停住 → 一圈慢慢画满 → 窗亮一下
+  finger: `<svg viewBox="0 0 200 124">
+    <rect class="gaGlass" x="58" y="8" width="84" height="46" rx="2"/>
+    <path d="M100 8 L100 54"/>
+    <g class="gaMove">
+      <circle class="gaDot" cx="93" cy="30" r="3"/>
+      <circle class="gaRing" cx="93" cy="30" r="11"/>
+      <g><path class="gaFill" d="M86 122 L86 92 Q86 84 94 84 L116 84 Q122 84 122 92 L122 112 Q122 122 112 122 Z"/>
+        <rect class="gaFill" x="89" y="58" width="9" height="32" rx="4.5"/>
+        <path d="M99 84 Q99 77 105 77 Q110 77 110 84 M110 84 Q110 78 115 78 Q120 78 120 86 M86 100 Q78 98 76 90"/></g>
+    </g>
+  </svg>`,
+  phone: `<svg viewBox="0 0 200 124">
+    <path class="gaArrow" d="M14 52 A200 200 0 0 1 186 52 M14 44 L14 52 L22 55 M186 44 L186 52 L178 55" stroke-dasharray="4 5"/>
+    <g class="gaPhone">
+      <defs><clipPath id="gaScr2"><rect x="82" y="44" width="36" height="66"/></clipPath></defs>
+      <rect class="gaFill" x="78" y="36" width="44" height="84" rx="7"/>
+      <path d="M94 40 L106 40"/>
+      <g clip-path="url(#gaScr2)"><path class="gaSlide" d="${animSkyline(40, 160, 92, 26)} M40 92 L160 92"/></g>
+    </g>
+  </svg>`,
+};
+function setGuideAnim(name) {
+  if (guideAnim.dataset.anim === (name || "")) return;
+  guideAnim.dataset.anim = name || "";
+  guideAnim.innerHTML = name ? GUIDE_ANIMS[name] : "";
+  guideAnim.className = "guideAnim" + (name ? " " + name : "");
+}
 const spotEl = document.createElement("div");
 spotEl.id = "spot";
 document.body.append(spotEl, guideEl);
@@ -2000,8 +2069,8 @@ function startGuide(mode) {
   if (guide.on) return;
   const G = CONFIG.guide;
   const steps = MOBILE_GUIDE[mode] ? MOBILE_GUIDE[mode]() : mode === "camera"   // 📱 手机两套
-    ? [{ text: G.welcome, until: "time" }, { text: G.lookCamera, until: "turn" }, { text: G.walkCamera, until: "walk" },
-       { text: G.clickCamera, until: "click" }, { text: G.end, until: "end" }]
+    ? [{ text: G.welcome, until: "time" }, { text: G.lookCamera, until: "turn", anim: "head" }, { text: G.walkCamera, until: "walk", anim: "lean" },
+       { text: G.clickCamera, until: "click", anim: "finger" }, { text: G.end, until: "end" }]
     : [{ text: G.welcome, until: "time" }, { text: G.lookMouse, until: "time" },
        { text: G.clickMouse, until: "click" }, { text: G.end, until: "end" }];
   Object.assign(guide, { on: true, mode, steps, step: 0, clicked: false });
@@ -2040,6 +2109,7 @@ function updateGuide(t) {
   if (st.until === "end" && s > G.endTime) return endGuide();
 
   guideText.textContent = st.text;
+  setGuideAnim(st.anim);
   guideEl.classList.add("shown");
 
   // 画面变暗，房窗那一圈不暗；房窗一直闪
@@ -4047,6 +4117,8 @@ function updateMoon(t, dt) {
   moonMesh.scale.set(M.size * moonArt.w, M.size * moonArt.h, 1);
   moon.alpha = moonArt.ready ? moon.vis * THREE.MathUtils.smoothstep(moon.elev, -3, 2) : 0; // 刚出地平线时淡一点
   moon.flash *= Math.exp(-dt * 3);
+  // 30 秒没找到的提示：月亮也和玻璃一起闪（2026-12-07 用户）；月坑的碎片拿过了就不闪（和"完成的玻璃不闪"一样）
+  if (hintPulse > 0 && !trip.used) moon.flash = Math.max(moon.flash, hintPulse);
   const u = moonMesh.material.uniforms;
   u.opacity.value = moon.alpha * theme;
   u.flash.value = moon.flash;
@@ -5984,6 +6056,8 @@ window.addEventListener("keydown", (e) => {
 //   carpark.parts()        = 路灯、水坑各分成了几块
 //   carpark.seenFrom("lamp1", x, z) = 站在 (x, z) 时，这面镜子里能看到几条边
 window.carpark = {
+  // 检查引导的小动画：showGuide("camera", 1) = 摄像头那套第 2 句（头左右）；("camera", 2) 往前靠；("motion", 1) 转手机
+  showGuide: (mode = "camera", step = 1) => { endGuide(); startGuide(mode); guideNext(step); return guide.steps[step].text; },
   reveal: (name) => { const m = mirrors.find((x) => x.name === name) || mirrors[0]; if (m) reveal(m); },
   // revealAll(n)：分成 n 块、从各块玻璃飞来（像真的玩过一样，检查大结局的倒放用）
   revealAll: (n) => {
@@ -6407,7 +6481,7 @@ function listenMotion() {
 function setMotion(on, quiet) {
   motion.on = on;
   motion.anchors = {};          // 重新对齐：从现在的画面接着看，不会跳
-  motionBtn.textContent = on ? "MOTION OFF" : "MOTION ON";
+  motionBtn.textContent = on ? MOBILE_CFG.text.btnToDrag : MOBILE_CFG.text.btnToTurn;   // 📱
   motionBtn.classList.toggle("off", !on);
   recentreBtn.classList.toggle("shown", on && started);
   const how = document.querySelector(".tripHow");
@@ -6527,7 +6601,7 @@ const MOBILE_GUIDE = {
   },
   motion: () => {
     const G = CONFIG.guide, T = MOBILE_CFG.text;
-    return [{ role: "welcome", text: G.welcome, until: "time" }, { role: "look", text: T.lookMotion, until: "turn" },
+    return [{ role: "welcome", text: G.welcome, until: "time" }, { role: "look", text: T.lookMotion, until: "turn", anim: "phone" },
       { role: "walk", text: T.walkMotion, until: "walk" }, { role: "click", text: T.click, until: "click" },
       { role: "end", text: G.end, until: "end" }];
   },
