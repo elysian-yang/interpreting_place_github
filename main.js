@@ -251,14 +251,20 @@ const CONFIG = {
     walkNeed: 1.5,     // 摄像头：往前 / 往后走够多少米才换下一句
     endTime: 4.5,      // 最后一句停几秒
     dim: 0.6,          // 画面变多暗（0~1），房窗那一圈不暗
-    welcome: "THROUGH THE REFLECTIONS, BUILD THE BUILDING",
+    // 开场介绍（2026-12-07 用户定）：3 页，每页停 read 秒；\n = 换行
+    intro: [
+      { text: "LEVEL 1\nKINGSTON UPON THAMES\n51°24'36.5\"N  0°18'01.4\"W", read: 4.5 },
+      { text: "A BUILDING STANDS HERE, BUT YOU CAN ONLY SEE IT IN THE REFLECTIONS.\nFIND EVERYTHING AROUND YOU THAT REFLECTS, AND PIECE IT BACK TOGETHER.", read: 7 },
+      { text: "THE STREET FOLLOWS KINGSTON'S REAL TIME AND WEATHER —\nCOME BACK AT NIGHT, OR IN THE RAIN.", read: 5.5 },
+    ],
     lookMouse: "DRAG TO LOOK AROUND · SCROLL TO MOVE CLOSER",
     lookCamera: "‹   MOVE YOUR HEAD LEFT OR RIGHT TO LOOK AROUND   ›",
     walkCamera: "LEAN CLOSER TO THE SCREEN TO WALK FORWARD · LEAN BACK TO STEP BACK",
     clickMouse: "CLICK THE WINDOW REFLECTION",
     clickCamera: "SHOW ONE FINGER — STOP ON THE WINDOW REFLECTION AND HOLD STILL TO BUILD",
     end: "CHANGE YOUR ANGLE TO COMPLETE THE BUILDING",
-    skip: "SKIP",
+    next: "NEXT",          // 只跳过这一句（2026-12-07 用户：原来 SKIP 一下跳过全部，很多人就错过了怎么玩）
+    skipAll: "SKIP ALL",   // 小一点、淡一点：跳过整个引导（给玩过的人）
   },
 
   // --- 点击取出的碎片 ---
@@ -1988,10 +1994,16 @@ function updateReach() {
 const guideEl = document.createElement("div");
 guideEl.id = "guide";
 const guideText = document.createElement("div");
-const guideSkip = document.createElement("button");
-guideSkip.type = "button";
-guideSkip.textContent = CONFIG.guide.skip;
-guideEl.append(guideText, guideSkip);
+guideText.className = "guideText";
+const guideBtns = document.createElement("nav");   // NEXT（跳过这一句）+ 小的 SKIP ALL（跳过全部）
+const guideNextBtn = document.createElement("button");
+const guideSkipAll = document.createElement("button");
+guideNextBtn.type = guideSkipAll.type = "button";
+guideNextBtn.textContent = CONFIG.guide.next;
+guideSkipAll.textContent = CONFIG.guide.skipAll;
+guideSkipAll.className = "skipAll";
+guideBtns.append(guideNextBtn, guideSkipAll);
+guideEl.append(guideText, guideBtns);
 
 // 文字上面的小动画（2026-12-07 用户："向左向右"光看字不明白 → 配一个简单的、一直重复的线条小动画）
 //   head  = 摄像头：从背后看你坐在屏幕前，头往左 / 往右挪，屏幕里的街往反方向滑
@@ -2019,8 +2031,8 @@ const GUIDE_ANIMS = {
     <rect x="40" y="8" width="120" height="70" rx="3"/>
     <g clip-path="url(#gaScr1)"><path class="gaSlide" d="${animSkyline(-60, 260, 62, 36)} M-60 62 L260 62"/></g>
     <path d="M100 78 L100 88 M86 88 L114 88"/>
-    <path class="gaFill" d="M58 124 Q100 92 142 124 Z"/>
-    <g class="gaHead"><circle class="gaFill" cx="100" cy="94" r="15"/><path d="M92 107 L92 112 M108 107 L108 112"/></g>
+    <g class="gaHead"><path class="gaFill" d="M60 124 Q100 100 140 124 Z"/>
+      <path d="M95 108 L95 113 M105 108 L105 113"/><circle class="gaFill" cx="100" cy="96" r="13"/></g>
     <path class="gaArrow" d="M40 104 L30 104 M35 99 L30 104 L35 109 M160 104 L170 104 M165 99 L170 104 L165 109"/>
   </svg>`,
   lean: `<svg viewBox="0 0 200 124">
@@ -2065,14 +2077,29 @@ document.body.append(spotEl, guideEl);
 // 每一句什么时候换：time = 停够 read 秒；turn = 头转够 turnNeed 度；walk = 走够 walkNeed 米；
 //   click = 点到房窗；end = 最后一句
 const guide = { on: false, mode: "mouse", steps: [], step: 0, t0: 0, clicked: false, yaw0: 0, pos0: new THREE.Vector3() };
+// 开场介绍的 3 页（每一套引导都从这里开始）
+const introSteps = () => CONFIG.guide.intro.map((p, i) => ({ role: "intro" + i, text: p.text, read: p.read, until: "time" }));
+// 电脑两套：mouse / camera（role = 这一句是干什么的，换模式时找同一句）
+function deskSteps(mode) {
+  const G = CONFIG.guide;
+  return mode === "camera"
+    ? [...introSteps(), { role: "look", text: G.lookCamera, until: "turn", anim: "head" }, { role: "walk", text: G.walkCamera, until: "walk", anim: "lean" },
+       { role: "click", text: G.clickCamera, until: "click", anim: "finger" }, { role: "end", text: G.end, until: "end" }]
+    : [...introSteps(), { role: "look", text: G.lookMouse, until: "time" },
+       { role: "click", text: G.clickMouse, until: "click" }, { role: "end", text: G.end, until: "end" }];
+}
+// 中途换了一套（摄像头关掉 / 手机换拖动）：换成新的那套里同一句（没有同一句就到"怎么看"那句）
+function guideSwitchTo(mode, steps) {
+  const role = guide.steps[guide.step] && guide.steps[guide.step].role;
+  guide.mode = mode;
+  guide.steps = steps;
+  let i = steps.findIndex((s) => s.role === role);
+  if (i < 0) i = steps.findIndex((s) => s.role === "look");
+  guideNext(i);
+}
 function startGuide(mode) {
   if (guide.on) return;
-  const G = CONFIG.guide;
-  const steps = MOBILE_GUIDE[mode] ? MOBILE_GUIDE[mode]() : mode === "camera"   // 📱 手机两套
-    ? [{ text: G.welcome, until: "time" }, { text: G.lookCamera, until: "turn", anim: "head" }, { text: G.walkCamera, until: "walk", anim: "lean" },
-       { text: G.clickCamera, until: "click", anim: "finger" }, { text: G.end, until: "end" }]
-    : [{ text: G.welcome, until: "time" }, { text: G.lookMouse, until: "time" },
-       { text: G.clickMouse, until: "click" }, { text: G.end, until: "end" }];
+  const steps = MOBILE_GUIDE[mode] ? MOBILE_GUIDE[mode]() : deskSteps(mode);   // 📱 手机两套
   Object.assign(guide, { on: true, mode, steps, step: 0, clicked: false });
   guideNext(0);
 }
@@ -2087,7 +2114,14 @@ function endGuide() {
   guideEl.classList.remove("shown");
   spotEl.classList.remove("shown");
 }
-guideSkip.addEventListener("click", endGuide);
+// NEXT = 只跳过这一句；"点房窗"那句跳过 = 直接到最后一句（换角度）；最后一句跳过 = 结束
+guideNextBtn.addEventListener("click", () => {
+  if (!guide.on) return;
+  const st = guide.steps[guide.step], last = guide.steps.length - 1;
+  if (st.until === "end") return endGuide();
+  guideNext(st.until === "click" ? last : guide.step + 1);
+});
+guideSkipAll.addEventListener("click", endGuide);
 // 引导的时候（还没到最后一句）：只能点房窗
 const guideEnding = () => guide.steps[guide.step] && guide.steps[guide.step].until === "end";
 const guideBlocks = (m) => guide.on && !guideEnding() && m && m.name !== CONFIG.guide.glass;
@@ -2103,7 +2137,7 @@ function updateGuide(t) {
     guideNext(last);
     return;
   }
-  if (st.until === "time" && s > G.read) return guideNext(guide.step + 1);
+  if (st.until === "time" && s > (st.read || G.read)) return guideNext(guide.step + 1);
   if (st.until === "turn" && s > G.minRead && Math.abs(yaw - guide.yaw0) > THREE.MathUtils.degToRad(G.turnNeed)) return guideNext(guide.step + 1);
   if (st.until === "walk" && s > G.minRead && camera.position.distanceTo(guide.pos0) > G.walkNeed) return guideNext(guide.step + 1);
   if (st.until === "end" && s > G.endTime) return endGuide();
@@ -5695,15 +5729,7 @@ function cameraOff() {
   turnRate = walkRate = 0; headYTarget = 0;
   hand.seen = false; hand.fake = false;
   setCamButton(false);   // 按钮还在，变成 CAMERA ON（随时可以再打开）
-  if (guide.on && guide.mode === "camera") {
-    const G = CONFIG.guide;
-    const map = { time: 0, turn: 1, walk: 1, click: 2, end: 3 }; // 摄像头那一句 → 鼠标那一句
-    const i = map[guide.steps[guide.step].until] ?? 0;
-    guide.mode = "mouse";
-    guide.steps = [{ text: G.welcome, until: "time" }, { text: G.lookMouse, until: "time" },
-      { text: G.clickMouse, until: "click" }, { text: G.end, until: "end" }];
-    guideNext(i);
-  }
+  if (guide.on && guide.mode === "camera") guideSwitchTo("mouse", deskSteps("mouse")); // 摄像头那一句 → 鼠标那套同一句
   centerMsg(CONFIG.msg.cameraOff, 2.4);
 }
 // 关掉以后再打开（2026-12-04 用户：关了没有再开的选项）
@@ -6058,6 +6084,7 @@ window.addEventListener("keydown", (e) => {
 window.carpark = {
   // 检查引导的小动画：showGuide("camera", 1) = 摄像头那套第 2 句（头左右）；("camera", 2) 往前靠；("motion", 1) 转手机
   showGuide: (mode = "camera", step = 1) => { endGuide(); startGuide(mode); guideNext(step); return guide.steps[step].text; },
+  guideState: () => (guide.on ? `${guide.mode} ${guide.step}/${guide.steps.length - 1} ${guide.steps[guide.step].role}` : "off"),
   reveal: (name) => { const m = mirrors.find((x) => x.name === name) || mirrors[0]; if (m) reveal(m); },
   // revealAll(n)：分成 n 块、从各块玻璃飞来（像真的玩过一样，检查大结局的倒放用）
   revealAll: (n) => {
@@ -6596,12 +6623,12 @@ if (MOBILE) {
 const MOBILE_GUIDE = {
   touch: () => {
     const G = CONFIG.guide, T = MOBILE_CFG.text;
-    return [{ role: "welcome", text: G.welcome, until: "time" }, { role: "look", text: T.lookTouch, until: "time" },
+    return [...introSteps(), { role: "look", text: T.lookTouch, until: "time" },
       { role: "click", text: T.click, until: "click" }, { role: "end", text: G.end, until: "end" }];
   },
   motion: () => {
     const G = CONFIG.guide, T = MOBILE_CFG.text;
-    return [{ role: "welcome", text: G.welcome, until: "time" }, { role: "look", text: T.lookMotion, until: "turn", anim: "phone" },
+    return [...introSteps(), { role: "look", text: T.lookMotion, until: "turn", anim: "phone" },
       { role: "walk", text: T.walkMotion, until: "walk" }, { role: "click", text: T.click, until: "click" },
       { role: "end", text: G.end, until: "end" }];
   },
@@ -6610,12 +6637,7 @@ const mobileGuideMode = () => (motion.on || motion.want ? "motion" : "touch");
 function mobileGuideSwitch() {
   const mode = motion.on ? "motion" : "touch";
   if (!guide.on || guide.mode === mode || !MOBILE_GUIDE[guide.mode]) return;
-  const role = guide.steps[guide.step].role;
-  guide.mode = mode;
-  guide.steps = MOBILE_GUIDE[mode]();
-  let i = guide.steps.findIndex((s) => s.role === role);
-  if (i < 0) i = guide.steps.findIndex((s) => s.role === "look");
-  guideNext(i);
+  guideSwitchTo(mode, MOBILE_GUIDE[mode]());
 }
 
 // --- 声音解锁（点 start 的这一下）---

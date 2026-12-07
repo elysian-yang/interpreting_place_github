@@ -358,6 +358,11 @@ html, body {
   opacity: 0.8;
 }
 #guide button:hover { background: var(--fg); color: var(--bg); }
+#guide .guideText { white-space: pre-line; }   /* 开场介绍里的 \n = 换行 */
+/* NEXT（跳过这一句）+ 旁边小一点、淡一点的 SKIP ALL（跳过全部） */
+#guide nav { display: flex; align-items: center; gap: 14px; }
+#guide button.skipAll { border-color: transparent; font-size: 9px; opacity: 0.5; }
+#guide button.skipAll:hover { opacity: 0.9; }
 
 /* 引导文字上面的小动画（main.js 的 GUIDE_ANIMS）：线条 = 线色，"实心"的地方 = 背景色，一直重复 */
 #guide > div.guideAnim { display: none; padding: 10px 18px 4px; }
@@ -368,11 +373,11 @@ html, body {
 }
 .guideAnim svg .gaFill { fill: var(--bg); }
 .guideAnim svg .gaArrow { opacity: 0.6; }
-/* 头左右挪（从背后看），屏幕里的街往反方向滑 */
-.guideAnim.head .gaHead  { animation: gaHead 3.2s ease-in-out infinite; }
-.guideAnim.head .gaSlide { animation: gaHeadView 3.2s ease-in-out infinite; }
-@keyframes gaHead     { 0%, 8%, 100% { transform: translateX(0); } 28%, 42% { transform: translateX(-24px); } 62%, 78% { transform: translateX(24px); } }
-@keyframes gaHeadView { 0%, 8%, 100% { transform: translateX(0); } 28%, 42% { transform: translateX(30px); } 62%, 78% { transform: translateX(-30px); } }
+/* 头左右挪（从背后看，头和肩膀一起挪，慢一点、小一点；2026-12-07 用户：太快、脖子飞出去），屏幕里的街往反方向滑 */
+.guideAnim.head .gaHead  { animation: gaHead 5s ease-in-out infinite; }
+.guideAnim.head .gaSlide { animation: gaHeadView 5s ease-in-out infinite; }
+@keyframes gaHead     { 0%, 6%, 100% { transform: translateX(0); } 30%, 44% { transform: translateX(-14px); } 70%, 84% { transform: translateX(14px); } }
+@keyframes gaHeadView { 0%, 6%, 100% { transform: translateX(0); } 30%, 44% { transform: translateX(22px); } 70%, 84% { transform: translateX(-22px); } }
 /* 身体往屏幕靠近、再往后靠（绕着屁股转） */
 .guideAnim.lean .gaLean { transform-origin: 70px 104px; animation: gaLean 3.2s ease-in-out infinite; }
 @keyframes gaLean { 0%, 10%, 100% { transform: rotate(0deg); } 32%, 48% { transform: rotate(26deg); } 70%, 84% { transform: rotate(-12deg); } }
