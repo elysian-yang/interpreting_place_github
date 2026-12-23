@@ -239,6 +239,10 @@ const CONFIG = {
   // 点了以后屏幕中间的一句话（半透明的框）
   msg: {
     angle: "TRY ANOTHER ANGLE",      // 这个角度看不到新的楼（同一个角度只能点一次）
+    // 点错时说往哪边走（2026-12-23 用户：太近就说往后，太左就说往右）：按"你看向这块玻璃"的方向算
+    angleDir: (d) => `TRY ANOTHER ANGLE — ${d}`,
+    dir: { left: "MOVE LEFT", right: "MOVE RIGHT", closer: "MOVE CLOSER", back: "STEP BACK", andCloser: " AND CLOSER", andBack: " AND BACK" },
+    helpNone: "NOTHING LEFT TO HELP WITH",
     done: "THIS GLASS IS DONE",      // 这块玻璃点完了
     more: (n) => `${n} MORE FROM THIS GLASS — FROM ANOTHER ANGLE`, // 有效点击以后：还剩几次
     complete: "THE ROTUNDA IS COMPLETE",
@@ -297,6 +301,14 @@ const CONFIG = {
     duration: 4,       // 提示闪几秒（闪完就结束，再过 after 秒还没找到会再提示）
     pulses: 4,         // 这几秒里闪几下
     strength: 1,       // 闪得多明显（0~1）：玻璃从白变灰再变回白
+    fails: 3,          // 连着点错几下（TRY ANOTHER ANGLE / 点完的玻璃）就马上提示，不用等 after 秒（2026-12-23 用户）
+  },
+  // 左下角 HELP（2026-12-23 用户）：一局 uses 次，点了 → 镜头自己走到某块还没完成的玻璃最好的位置、
+  //   转向它、帮你点一下（算那块玻璃正常的一下）→ 碎片照常飞。之后就留在那个位置（学到"换位置才看得到"）
+  help: {
+    uses: 3,
+    label: "HELP",
+    speed: 9,          // 走过去多快（米 / 秒），最短 1.2 秒、最长 4.5 秒
   },
   // --- 月亮（只有晚上 + 晴天才有；蓝调时刻慢慢升起来）---
   //   也是一个反射点：点它 = 月亮之旅（见下面的 trip）
@@ -1957,16 +1969,16 @@ function sameAngle(m, C = camera.position) {
 function reveal(m) {
   if (!edges) return 0;
   if (isDone(m)) { centerMsg(CONFIG.msg.done); return 0; }
-  if (sameAngle(m)) { centerMsg(CONFIG.msg.angle); return 0; }   // 这个角度已经点过了
+  if (sameAngle(m)) { angleMsg(m); return 0; }   // 这个角度已经点过了
   const seen = seenNow(m);
-  if (!seen.length) { centerMsg(CONFIG.msg.angle); return 0; }   // 从这里看不到楼：换个角度
+  if (!seen.length) { angleMsg(m); return 0; }   // 从这里看不到楼：换个角度
   const spot = () => (glassSpots[m.name] ||= []).push(camera.position.clone()); // 这一下算数时记下位置
 
   // 看到什么就建什么（只取还没建的）
   let pick = seen.filter((i) => !edgeFound[i]);
   if (!isMoving(m)) {
     const plan = stillPlan(m, seen);
-    if (plan === "angle") { centerMsg(CONFIG.msg.angle); return 0; } // 同一个角度只能一次
+    if (plan === "angle") { angleMsg(m); return 0; } // 同一个角度只能一次
     if (plan === "last") {
       // 最后一下：这块玻璃负责的、还没建的剩余部分一起飞（看起来和平时一样）
       const set = new Set(pick);
@@ -2000,7 +2012,134 @@ function reveal(m) {
 // 点玻璃（鼠标、手指共用）
 function clickGlass(m) {
   if (guideBlocks(m)) return;   // 引导的时候：只能点房窗
-  if (reveal(m) > 0) validClick(m);
+  if (reveal(m) > 0) { help.fails = 0; validClick(m); return; }
+  // 连着点错 hint.fails 下：马上提示（玻璃 + HELP 一起闪），不用等 30 秒（2026-12-23 用户）
+  if (!guide.on && ++help.fails >= CONFIG.hint.fails) { help.fails = 0; if (hintStart === null) hintStart = now(); }
+}
+
+// ------------------------------------------------------
+// HELP（左下角，一局 3 次）+ 点错时说往哪边走（2026-12-23 用户）
+// ------------------------------------------------------
+const help = { left: CONFIG.help.uses, fails: 0 };
+
+// 这块不动玻璃"这一下算不算数"的门槛（和 stillPlan 同一套算法，只是可以换一个站的位置）
+function planCtx(m) {
+  if (!alloc.ready || !share.has(m.name)) ensureAlloc();
+  ensureReach(m);
+  const left = clicksOf(m) - usedOf(m), r = reach.get(m);
+  let avail = 0;
+  for (let i = 0; i < r.bits.length; i++) if (r.bits[i] && !edgeFound[i]) avail++;
+  if (left <= 1 || avail === 0) return { last: true, need: 0 };
+  const mine = (share.get(m.name) || []).filter((i) => !edgeFound[i]).length;
+  return { last: false, need: Math.max(1, Math.min(avail, Math.ceil((mine / left) * CONFIG.minNew))) };
+}
+// 站在 C 点点这块玻璃：算数 → 返回能拿到几条新的；不算 → -1
+function planAt(m, C, ctx) {
+  if (_t.subVectors(m.pos, C).dot(m.normal) > 0) return -1;   // 在镜子背面
+  if (sameAngle(m, C)) return -1;
+  let fresh = 0;
+  for (let i = 0; i < edgeFound.length; i++) if (!edgeFound[i] && edgeSeen(m, i, C)) fresh++;
+  if (!ctx.last) return fresh >= ctx.need ? fresh : -1;
+  if (fresh) return fresh;
+  for (let i = 0; i < edgeFound.length; i++) if (edgeFound[i] && edgeSeen(m, i, C)) return 0; // 最后一下：看得到楼就行
+  return -1;
+}
+
+// 点错时：离你最近、这块玻璃能算数的位置在哪边 → "MOVE LEFT" / "STEP BACK" …
+function moveHint(m) {
+  if (!edges || !m.pos || isMoving(m) || isDone(m)) return null;
+  const ctx = planCtx(m), C = camera.position;
+  const spots = reachSpots.slice().sort((a, b) => a.distanceToSquared(C) - b.distanceToSquared(C));
+  const S = spots.find((P) => planAt(m, P, ctx) >= 0);
+  if (!S) return null;
+  const dx = S.x - C.x, dz = S.z - C.z;
+  const gl = Math.hypot(m.pos.x - C.x, m.pos.z - C.z) || 1;
+  const fx = (m.pos.x - C.x) / gl, fz = (m.pos.z - C.z) / gl;   // 你看向玻璃的方向（平的）
+  const fwd = dx * fx + dz * fz, rgt = -dx * fz + dz * fx;
+  const D = CONFIG.msg.dir;
+  const side = rgt > 0 ? D.right : D.left, depth = fwd > 0 ? D.closer : D.back;
+  const a = Math.abs(rgt), b = Math.abs(fwd);
+  if (a >= 1 && b >= 1 && Math.min(a, b) >= 0.4 * Math.max(a, b)) return side + (fwd > 0 ? D.andCloser : D.andBack);
+  return a >= b ? side : depth;
+}
+function angleMsg(m) {
+  const d = moveHint(m);
+  centerMsg(d ? CONFIG.msg.angleDir(d) : CONFIG.msg.angle, d ? 2.4 : 1.8);
+}
+
+// HELP 选哪块：还没完成的不动玻璃里，剩得最多的那块；
+//   站在"拿到的量最接近正常一下"（这块玻璃那一份剩下的 ÷ 剩下的次数）的位置，一样近就挑离你近的
+//   （不挑拿最多的：不然一下拿走三成，太像作弊）
+function helpTarget() {
+  if (!edges) return null;
+  ensureAlloc();
+  const ms = stillMirrors().filter((m) => m.pos && !isDone(m))
+    .map((m) => ({ m, n: (share.get(m.name) || []).filter((i) => !edgeFound[i]).length }))
+    .sort((a, b) => b.n - a.n);
+  for (const { m, n: mine } of ms) {
+    const ctx = planCtx(m);
+    const want = mine / Math.max(1, clicksOf(m) - usedOf(m));
+    let best = null, bestS = Infinity;
+    for (const S of reachSpots) {
+      const n = planAt(m, S, ctx);
+      if (n < 0) continue;
+      const score = (ctx.last ? 0 : Math.abs(n - want) / Math.max(1, want)) + Math.sqrt(S.distanceToSquared(camera.position)) * 0.004;
+      if (score < bestS) { best = S; bestS = score; }
+    }
+    if (best) return { m, spot: best.clone() };
+  }
+  return null;
+}
+const effectsBusy = () => !!(cine || slope || stairs.cam || (stairs.t0 !== null && !stairs.ended) || hist.t0 !== null
+  || plank.t0 !== null || lift.t0 !== null || walker);
+const helpShown = () => started && !guide.on && !ending.phase && !trip.active && !trip.phase && edges && !edgeFound.every((x) => x);
+const helpReady = () => helpShown() && help.left > 0 && !effectsBusy();
+
+function useHelp() {
+  if (!helpReady()) return;
+  const h = helpTarget();
+  if (!h) { centerMsg(CONFIG.msg.helpNone); return; }
+  help.left--; help.fails = 0;
+  hintStart = null; lastFound = now();
+  zoomTarget = 1;
+  const dist = Math.hypot(h.spot.x - walk.x, h.spot.z - walk.z);
+  startCine([{ type: "goto", m: h.m, spot: h.spot, dur: THREE.MathUtils.clamp(dist / CONFIG.help.speed, 1.2, 4.5) }]);
+}
+// 走到了：站在那里、看着玻璃，帮你点一下；之后转回来 = 还是看着这块玻璃（不回原来的地方）
+function helpArrive(step) {
+  walkTarget.copy(step.spot); walk.copy(step.spot);
+  camera.position.copy(step.spot);
+  camera.updateMatrixWorld();
+  const [fy, fp] = aimAt(step.m.pos);
+  cine.from = { yaw: fy, pitch: fp };
+  if (reveal(step.m) > 0) validClick(step.m);
+  else help.left++;            // 万一没算数：这次不扣
+}
+
+// 左下角的按钮：HELP ●●○（● 还能用的）
+const helpEl = document.createElement("button");
+helpEl.id = "helpBtn";
+helpEl.type = "button";
+helpEl.setAttribute("aria-label", "Help: build one piece for me");
+helpEl.title = "Build one piece for me";
+document.body.appendChild(helpEl);
+helpEl.addEventListener("click", useHelp);
+let helpText = "";
+function updateHelpBtn() {
+  const shown = !!helpShown();
+  helpEl.classList.toggle("shown", shown);
+  if (!shown) return;
+  const txt = `${CONFIG.help.label} ${"●".repeat(help.left)}${"○".repeat(CONFIG.help.uses - help.left)}`;
+  if (txt !== helpText) helpEl.textContent = helpText = txt;
+  helpEl.classList.toggle("used", help.left <= 0);
+  helpEl.classList.toggle("wait", help.left > 0 && effectsBusy());
+  helpEl.style.setProperty("--pulse", help.left > 0 ? hintPulse.toFixed(3) : 0); // 30 秒提示时一起闪
+}
+// 手指光标停在 HELP 上也能点（摄像头模式）
+function overHelp(x, y) {
+  if (!helpReady()) return false;
+  const r = helpEl.getBoundingClientRect();
+  return x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 12 && y <= r.bottom + 12;
 }
 
 // 把还没找到的边分给还没完成的不动玻璃
@@ -2379,7 +2518,14 @@ function updateCine(t, dt) {
   let target = null;
   // 跟着 / 停着看：看这块碎片自己的中心（不是楼底）
   const fragCenter = (f) => _P.copy(f.mid).multiplyScalar(f.obj.scale.x).add(f.obj.position);
-  if (step.type === "follow") target = aimAt(fragCenter(step.frag));
+  if (step.type === "goto") {
+    // HELP：走到那块玻璃最好的位置，一边走一边转向它
+    if (!step.p0) step.p0 = walk.clone();
+    const e = Math.min(k, 1), sm = e * e * (3 - 2 * e);
+    walkTarget.lerpVectors(step.p0, step.spot, sm);
+    walk.copy(walkTarget);
+    target = aimAt(step.m.pos);
+  } else if (step.type === "follow") target = aimAt(fragCenter(step.frag));
   else if (step.type === "hold" && step.frag) target = aimAt(fragCenter(step.frag));
   else if (step.type === "action" && step.aim) {
     if (!step.started) { step.started = true; step.fn(); }
@@ -2396,6 +2542,7 @@ function updateCine(t, dt) {
   yawTarget = yaw = yaw + (target[0] - yaw) * a;
   pitchTarget = pitch = pitch + (target[1] - pitch) * a;
   if (k >= 1) {
+    if (step.type === "goto") helpArrive(step); // 到了：帮你点一下（碎片的镜头插在"转回来"之前）
     cine.i++;
     cine.t0 = t;
     if (cine.i >= cine.steps.length) {
@@ -6109,6 +6256,7 @@ function updateHand(dt) {
   const m = eb ? eb : ending.phase && ending.phase !== "offer" ? null
     : overFinish(hand.x, hand.y) ? "finish"            // 历史木板上的 FINISH
     : overGuideBtn(hand.x, hand.y) ? overGuideBtn(hand.x, hand.y)   // 引导的 NEXT / SKIP ALL
+    : overHelp(hand.x, hand.y) ? "help"                // 左下角 HELP
     : trip.phase ? tripUnder(at) : cine || slope ? null : moonUnder(at) ? moon : glassUnder(at);
   handCursor.classList.toggle("over", !!m);
   if (!trip.phase && !eb && !ending.phase) setTip(m, hand.x, hand.y, true);      // D：玻璃旁边的小字
@@ -6123,6 +6271,7 @@ function updateHand(dt) {
       if (m === "finish") finishHistory();
       else if (m === "guideNext") guideNextBtn.click();
       else if (m === "guideSkipAll") guideSkipAll.click();
+      else if (m === "help") useHelp();
       else if (m === "enter") enterUnderground();
       else if (m === "again") location.reload();
       else if (typeof m === "string") tripClick(m);  // 月亮之旅里的月亮 / 月坑镜子
@@ -6332,6 +6481,8 @@ window.carpark = {
     rays: rays.length, lines: UGN, cam: endCam.position.toArray().map((v) => +v.toFixed(1)) }),
   enter: (only) => { if (edgeFound && !edgeFound.every((x) => x)) carpark.revealAll(20);
     if (only) { endLog.length = 0; endLog.push(...[].concat(only)); } if (!endLog.length) endLog.push("glass", "door", "steps", "car", "lift", "glass"); if (!ending.phase) ending.phase = "offer"; enterUnderground(); },
+  help: () => { useHelp(); return help.left; },   // = 点左下角 HELP
+  helpState: () => ({ ...help, hintStart, hintPulse, t: now(), pos: [+walk.x.toFixed(1), +walk.z.toFixed(1)] }),
   busy: () => !!(cine || slope || stairs.cam || (stairs.t0 !== null && !stairs.ended) || hist.t0 !== null || plank.t0 !== null || lift.t0 !== null || walker),
   summary: () => ({
     found: +(edgeFound.filter((x) => x).length / edgeFound.length * 100).toFixed(1),
@@ -6475,6 +6626,7 @@ function tick(dt) {
   updateFragments(t);
   updateCine(t, dt);
   updateHint(t, dt);
+  updateHelpBtn();
   updateTrip(t, dt);
   drawWarp();
   tripInfo.classList.toggle("shown", trip.active && trip.phase !== "return");
