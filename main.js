@@ -152,15 +152,23 @@ const CONFIG = {
   headTurn: 0, sway: 0, leanDistance: 0,
 
   // --- 楼（只在镜子里看得到）---
-  model: "assets/Untitled.obj",
-  buildingDiameter: 20, // 楼的直径（米）。真实约 6 m，但放在镜子里太小，先放大
+  model: "assets/circle.obj",   // 2026-12-23 用户重新建的模型（毫米，比例按真实的楼；旧的是 Untitled.obj）
+  modelTurn: 180,     // 模型绕竖轴转几度：模型的 +Z 门 → 朝着街上的起点
+  buildingDiameter: 20, // 楼的直径（米）。整体等比缩放，不变形（新模型高 ≈ 直径的 0.66 → 约 13 m 高）
   buildingDistance: 20, // 楼在你身后多远（米）。越小，盖好的楼离你越近
   buildingFill: "#9a9a9a", // 玻璃里楼的颜色
   buildingEdge: "#000000", // 玻璃里楼的轮廓线
   roofTiles: {
-    rows: 10,          // 屋顶一共几排瓦
+    rows: 7,           // 屋顶一共几排瓦（新模型屋顶矮，7 排）
     perRow: 36,        // 最下面一排有几块（越往上越少）
-    band: [0.5, 0.82], // 屋顶在楼的哪个高度范围找（0 = 楼底，1 = 楼顶）
+    band: [0.46, 0.78], // 屋顶在楼的哪个高度范围找（0 = 楼底，1 = 楼顶；新模型的锥形屋顶约 0.5–0.75）
+  },
+  // 窗下面那一圈实墙（2026-12-23 用户：除了门那块，窗下面应该是实砖）→ 像屋顶一样画上砖缝（也算进可以找的边）
+  wallBricks: {
+    y: [0.05, 1.8],    // 画在离地多高的范围（米；窗从 1.85 m 开始）
+    course: 0.3,       // 每排砖多高（米）
+    length: 0.9,       // 每块砖多长（米），上下排错开半块
+    doorGap: 13,       // 门（90°、270°）左右各空出几度（门那块是镂空的）
   },
 
   // --- 镜子（反射点）---
@@ -282,7 +290,7 @@ const CONFIG = {
     hold: 0.4,         // 碎片贴到楼上以后，停在楼那边看几秒
     turn: 1.6,         // 没有碎片、直接转向楼（例如人走进门）用几秒
     back: 1.2,         // 转回原来的方向用几秒
-    doorHeight: 5,     // 人走进门的时候，镜头看楼前面多高的地方（米）
+    doorHeight: 2.5,   // 人走进门的时候，镜头看楼前面多高的地方（米；新模型约 13 m 高）
   },
   hint: {
     after: 30,         // 多少秒没找到任何碎片，就提示一下
@@ -427,11 +435,11 @@ const CONFIG = {
     black: 1.8,          // 全黑几秒（玻璃碎掉的声音）
     fadeOut: 0.9,        // 亮回来用几秒
     look: 1.8,           // 亮回来以后看着窗上的木板几秒，再转回去
-    width: 3.4,          // 钉在窗上：木板竖过来以后宽几米（窗约 3 m 宽、8.4 m 高；长按图的比例）
+    width: 1.7,          // 钉在窗上：木板竖过来以后宽几米（新模型一圈落地窗约 4 m 高，一格约 1.1 m 宽 → 盖住一格半；长按图的比例）
     night: 0.72,         // 晚上颜色压暗到多少（1 = 不变）
-    // 楼上面那一圈窗（从模型里测出来的：绕楼的角度，度），已经去掉了门上方的那几个长洞
-    windows: [11.25, 33.75, 58.75, 121.25, 148.75, 171.25, 193.75, 218.75, 241.25, 303.75, 323.75, 348.75],
-    windowY: [8.4, 16.8], // 窗的上下（离地米）
+    // 2026-12-23 新模型：一圈落地窗，每 12° 一个位置，已经去掉两扇门（90°、270°）前后各约 20°
+    windows: [6, 18, 30, 42, 54, 66, 114, 126, 138, 150, 162, 174, 186, 198, 210, 222, 234, 246, 294, 306, 318, 330, 342, 354],
+    windowY: [1.85, 5.87], // 窗的上下（离地米，新模型）
     stairsAway: 70,      // 楼梯间的镜头至少离木板这么多度，不会挡住往下看
   },
   // 第二块木板：这里的历史（公交开走时）。站台 → 看着楼 → 木板 + 牛叫 → FINISH → 黑屏 + 玻璃碎 → 钉到另一扇窗
@@ -441,7 +449,7 @@ const CONFIG = {
     font: "Caveat",
     textSize: 0.085,     // 字多大（占木板宽的比例）
     engrave: 0.82,       // 木板2 底色深、花纹多 → 字要深一点才读得清
-    aimY: 7,             // 在站台时镜头看着楼的多高（离地米；比窗低一点 → 地上画的停车场也在画面里）
+    aimY: 4,             // 在站台时镜头看着楼的多高（离地米；新模型约 13 m 高）
     moo: "assets/sound/cow.mp3",  // 木板出现时背景里一声牛叫（这里以前是牛市）
     finish: "FINISH",
     height: 5,           // 镜头在站台离地多高（米，像坐在公交上层）
@@ -451,7 +459,7 @@ const CONFIG = {
     auto: 35,            // 不点 FINISH，几秒以后自动继续
     fadeIn: 0.5, black: 1.8, fadeOut: 0.9,
     look: 1.8,           // 亮回来以后看着窗上的木板几秒，再移回去
-    width: 3.2,          // 钉在窗上的宽（米），高按图的比例
+    width: 2.2,          // 钉在窗上的宽（米），高按图的比例（≈ 4 m，正好一扇落地窗高，盖两格）
     night: 0.72,
   },
   // 青苔和草：每有效点一下水坑，楼上长出一点（屋顶的瓦上青苔，楼脚下草 / 青苔），一直留着
@@ -461,10 +469,10 @@ const CONFIG = {
     roof: 3,             // 屋顶那一下长几块青苔
     grass: 3,            // 楼脚下那一下长几丛草
     baseMoss: 1,         // 楼脚下那一下再长几块青苔
-    roofY: [20.2, 23],   // 屋顶的高度范围（离地米；屋顶斜面大约在 20–27 m；靠下的屋檐从街上看得到）
-    roofSize: [2.4, 3.4],
-    grassSize: [2.0, 3.0],
-    baseMossSize: [2.0, 2.8],
+    roofY: [6.9, 7.9],   // 屋顶的高度范围（离地米；新模型屋顶斜面约 6.7–9.8 m；靠下的屋檐从街上看得到）
+    roofSize: [1.5, 2.1],   // 新模型矮很多 → 都缩小一点
+    grassSize: [1.3, 1.9],
+    baseMossSize: [1.2, 1.7],
     spread: 45,          // 长在你看得到的这一边：左右各多少度
     stagger: 0.35,       // 一块接一块长出来，间隔几秒
     grow: 1.6,           // 每块长出来用几秒
@@ -480,11 +488,11 @@ const CONFIG = {
     halo: 0.28,          // 洞外面那圈散光多亮
     inner: 0.1,          // 楼的内壁被照亮多少
     floor: 0.35,         // 楼里的地面多亮（不超出楼）
-    height: 20,          // 光最高照到哪（离地米）
-    doors: [78.75, 99.75, 261.25, 281.25], // 门的角度（上下都是长洞；从模型里测的）
-    doorY: [1.4, 7.6],   // 下面门洞的上下（离地米）
+    height: 7,           // 光最高照到哪（离地米；新模型墙高约 6.3 m）
+    doors: [84, 96, 264, 276], // 门的角度（新模型：90° 和 270° 两扇门，各两半）
+    doorY: [0.38, 1.85], // 门下半截（窗下面）的上下（离地米）
     rise: 1.4, flicker: 2.6, fade: 1.0, // 从底下往上慢慢亮 / 闪 / 越闪越多然后灭 各几秒
-    lookY: 6,            // 镜头看楼的多高（离地米）
+    lookY: 3.5,          // 镜头看楼的多高（离地米）
   },
   // 电梯：楼拼到 at 以后点不动点（这一下没有别的效果）→ 碎片飞到楼 → 电梯门（黑框）出现在眼前 →
   //   左边的楼层从 G 往下跳（越跳越快）→ 全黑，电梯的声音整段在黑里放（一点点加速）→ 亮回来
@@ -573,47 +581,50 @@ const CONFIG = {
 //   房窗站在起点就看得到楼；其他玻璃站在起点是空的。每面大约 12–40%，要找好几面才拼得完
 //   公交 4 扇窗、手机、Mini 是额外的（不跟着天气变，见 CONFIG.mirrors）
 const MODE_SWEETS = {
-  dayDry: { // 白天、没水坑：路灯比较难找。合起来 100%
-    houses:   { sweet: [0, 0, -5], aim: -0.2 }, // 30.8%（起点就看得到楼）
-    parked1:  { sweet: [55, 0, -5], aim: 0.2 }, // 27.2%
-    parked2:  { sweet: [-30, 0, -5], aim: 0 }, // 38.2%
-    lamp1:    { sweet: [45, 0, -5], aim: 0.2 }, // 14.1%
-    lamp2:    { sweet: [-22, 0, -5], aim: -0.8 }, // 17.8%
-    lamp3:    { sweet: [-15, 0, -5], aim: 1 }, // 14.9%
-    lamp4:    { sweet: [-37, 0, -5], aim: 0.4 }, // 26.9%
+  // 2026-12-23 换成新模型 circle.obj 以后重新搜的（每面镜子 17 个 sweet x × 11 个 aim，能走的范围每隔 2 m 站一下）。
+  //   房窗 + 车窗 + 路灯这 7 面在 4 种情况下都一样，而且它们合起来就已经 100%（2016 / 2016 条边）
+  //   → 水坑大 / 小 / 没有都不影响能不能拼完；有水坑时水坑再分走一份
+  dayDry: {
+    houses:   { sweet: [12, 0, -5], aim: 1 },     // 51.9%（起点就看得到楼）
+    parked1:  { sweet: [47, 0, -5], aim: -0.2 },  // 36.7%
+    parked2:  { sweet: [-26, 0, -5], aim: 1 },    // 26.0%
+    lamp1:    { sweet: [55, 0, -5], aim: -1 },    // 27.9%
+    lamp2:    { sweet: [40, 0, -5], aim: 0.4 },   // 24.8%
+    lamp3:    { sweet: [-40, 0, -5], aim: -0.8 }, // 38.1%
+    lamp4:    { sweet: [-55, 0, -5], aim: 0 },    // 24.8%
   },
-  nightDry: { // 晚上、没水坑：路灯好找。合起来 100%
-    houses:   { sweet: [8, 0, -5], aim: 0.8 }, // 39.3%（起点就看得到楼）
-    parked1:  { sweet: [37, 0, -5], aim: 0 }, // 23.4%
-    parked2:  { sweet: [-30, 0, -5], aim: -0.2 }, // 24.4%
-    lamp1:    { sweet: [-22, 0, -5], aim: -0.8 }, // 17.6%
-    lamp2:    { sweet: [30, 0, -5], aim: 0 }, // 24.8%
-    lamp3:    { sweet: [-15, 0, -5], aim: -0.2 }, // 23.9%
-    lamp4:    { sweet: [-37, 0, -5], aim: 0 }, // 22.9%
+  nightDry: {
+    houses:   { sweet: [12, 0, -5], aim: 1 },     // 51.9%（起点就看得到楼）
+    parked1:  { sweet: [47, 0, -5], aim: -0.2 },  // 36.7%
+    parked2:  { sweet: [-26, 0, -5], aim: 1 },    // 26.0%
+    lamp1:    { sweet: [55, 0, -5], aim: -1 },    // 27.9%
+    lamp2:    { sweet: [40, 0, -5], aim: 0.4 },   // 24.8%
+    lamp3:    { sweet: [-40, 0, -5], aim: -0.8 }, // 38.1%
+    lamp4:    { sweet: [-55, 0, -5], aim: 0 },    // 24.8%
   },
-  dayWet: { // 白天、有水坑：水坑多分一些。合起来 100%
-    houses:   { sweet: [15, 0, -5], aim: 0.6 }, // 55.4%（起点就看得到楼）
-    parked1:  { sweet: [55, 0, -5], aim: 0 }, // 19.4%
-    parked2:  { sweet: [45, 0, -5], aim: 0.2 }, // 19.8%
-    lamp1:    { sweet: [45, 0, -5], aim: 0.4 }, // 12.0%
-    lamp2:    { sweet: [-30, 0, -5], aim: -0.2 }, // 11.9%
-    lamp3:    { sweet: [30, 0, -5], aim: -0.2 }, // 11.8%
-    lamp4:    { sweet: [-55, 0, -5], aim: 0 }, // 11.1%
-    water1:   { sweet: [-37, 0, -5], aim: -0.2 }, // 28.6%
-    water2:   { sweet: [-15, 0, -5], aim: -0.2 }, // 24.5%
-    water3:   { sweet: [37, 0, -5], aim: -0.6 }, // 27.4%
+  dayWet: {
+    houses:   { sweet: [12, 0, -5], aim: 1 },     // 51.9%（起点就看得到楼）
+    parked1:  { sweet: [47, 0, -5], aim: -0.2 },  // 36.7%
+    parked2:  { sweet: [-26, 0, -5], aim: 1 },    // 26.0%
+    lamp1:    { sweet: [55, 0, -5], aim: -1 },    // 27.9%
+    lamp2:    { sweet: [40, 0, -5], aim: 0.4 },   // 24.8%
+    lamp3:    { sweet: [-40, 0, -5], aim: -0.8 }, // 38.1%
+    lamp4:    { sweet: [-55, 0, -5], aim: 0 },    // 24.8%
+    water1:   { sweet: [40, 0, -5], aim: -0.8 },  // 30.9%
+    water2:   { sweet: [55, 0, -5], aim: -1 },    // 28.3%
+    water3:   { sweet: [55, 0, -5], aim: -1 },    // 30.6%
   },
-  nightWet: { // 晚上、有水坑。合起来 100%
-    houses:   { sweet: [8, 0, -5], aim: 0.8 }, // 39.3%（起点就看得到楼）
-    parked1:  { sweet: [55, 0, -5], aim: 0 }, // 19.4%
-    parked2:  { sweet: [45, 0, -5], aim: 0.2 }, // 19.8%
-    lamp1:    { sweet: [37, 0, -5], aim: 0.2 }, // 19.3%
-    lamp2:    { sweet: [-30, 0, -5], aim: 0.2 }, // 22.5%
-    lamp3:    { sweet: [-30, 0, -5], aim: 0 }, // 19.9%
-    lamp4:    { sweet: [15, 0, -5], aim: -0.8 }, // 19.7%
-    water1:   { sweet: [45, 0, -5], aim: 0.4 }, // 34.3%
-    water2:   { sweet: [45, 0, -5], aim: 0 }, // 21.2%
-    water3:   { sweet: [37, 0, -5], aim: -0.6 }, // 27.4%
+  nightWet: {
+    houses:   { sweet: [12, 0, -5], aim: 1 },     // 51.9%（起点就看得到楼）
+    parked1:  { sweet: [47, 0, -5], aim: -0.2 },  // 36.7%
+    parked2:  { sweet: [-26, 0, -5], aim: 1 },    // 26.0%
+    lamp1:    { sweet: [55, 0, -5], aim: -1 },    // 27.9%
+    lamp2:    { sweet: [40, 0, -5], aim: 0.4 },   // 24.8%
+    lamp3:    { sweet: [-40, 0, -5], aim: -0.8 }, // 38.1%
+    lamp4:    { sweet: [-55, 0, -5], aim: 0 },    // 24.8%
+    water1:   { sweet: [40, 0, -5], aim: -0.8 },  // 30.9%
+    water2:   { sweet: [55, 0, -5], aim: -1 },    // 28.3%
+    water3:   { sweet: [55, 0, -5], aim: -1 },    // 30.6%
   },
 };
 
@@ -1356,6 +1367,7 @@ async function loadBuilding() {
     .filter((line) => !/^\s*(cstype|curv|parm|deg|end|p)\b/.test(line))
     .join("\n");
   const obj = new OBJLoader().parse(text);
+  dropGroundPlate(obj);
 
   // 缩放到 buildingDiameter 米宽，水平居中，底部贴地
   const box = new THREE.Box3().setFromObject(obj);
@@ -1378,6 +1390,7 @@ async function loadBuilding() {
   const building = new THREE.Group();
   building.add(obj);
   building.position.copy(buildingPos);
+  building.rotation.y = THREE.MathUtils.degToRad(CONFIG.modelTurn || 0); // 门朝着起点
   hidden.add(building);
   building.updateMatrixWorld(true);
 
@@ -1402,7 +1415,7 @@ async function loadBuilding() {
   buildingCenter.set(0, -CONFIG.eyeHeight + buildingHeight / 2, CONFIG.buildingDistance);
 
   // 屋顶太光滑，EdgesGeometry 画不出线 → 自己在屋顶上画瓦片纹（也算进可以找的边）
-  const tiles = makeRoofTiles(meshes);
+  const tiles = makeRoofTiles(meshes).concat(makeWallBricks(meshes));
   if (tiles.length) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(tiles, 3));
@@ -1412,6 +1425,29 @@ async function loadBuilding() {
 
   edges = new Float32Array(all);
   edgeFound = new Uint8Array(edges.length / 6);
+}
+
+// 新模型（circle.obj）底下有一块方形的地板（四个角伸到圆墙外面）：圆楼外面不要方角 → 把贴地、伸出墙外的三角形去掉
+function dropGroundPlate(obj) {
+  const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3()), R = Math.max(size.x, size.z) / 2, y0 = box.min.y, eps = size.y * 0.002;
+  obj.traverse((m) => {
+    if (!m.isMesh) return;
+    const p = m.geometry.attributes.position, keep = [];
+    for (let i = 0; i + 2 < p.count; i += 3) {
+      let flat = true, out = false;
+      for (let k = 0; k < 3; k++) {
+        if (p.getY(i + k) > y0 + eps) flat = false;
+        if (Math.hypot(p.getX(i + k) - c.x, p.getZ(i + k) - c.z) > R * 1.02) out = true;
+      }
+      if (!(flat && out)) for (let k = 0; k < 3; k++) keep.push(p.getX(i + k), p.getY(i + k), p.getZ(i + k));
+    }
+    if (keep.length / 3 === p.count) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(keep, 3));
+    m.geometry.dispose();
+    m.geometry = g;
+  });
 }
 
 // ------------------------------------------------------
@@ -1496,6 +1532,54 @@ function makeRoofTiles(meshes) {
     for (let k = 0; k < count; k++) {
       const t = ((k + (i % 2) * 0.5) / count) * Math.PI * 2;
       seg(surfaceAt(y, t), surfaceAt(yTop, t));
+    }
+  }
+  return out;
+}
+
+// ------------------------------------------------------
+// 窗下面那一圈实墙的砖缝：横线（每排砖的上下）+ 上下排错开半块的竖线；门那块空出来
+//   墙的外表面：按模型顶点量出来（再往外推一点，线不会被灰色实体挡住）
+// ------------------------------------------------------
+function makeWallBricks(meshes) {
+  const cfg = CONFIG.wallBricks;
+  if (!cfg) return [];
+  // 墙外表面的半径：这个高度范围里离中轴最远的顶点
+  let R = 0;
+  const v = new THREE.Vector3();
+  for (const m of meshes) {
+    const p = m.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+      const y = v.y - buildingPos.y;
+      if (y < cfg.y[0] - 0.1 || y > cfg.y[1] + 0.1) continue;
+      R = Math.max(R, Math.hypot(v.x - buildingPos.x, v.z - buildingPos.z));
+    }
+  }
+  if (R > CONFIG.buildingDiameter * 0.6) R = CONFIG.buildingDiameter / 2;   // 测出来不对就用一半直径
+  if (!R) return [];
+  R += 0.03;
+  const gap = THREE.MathUtils.degToRad(cfg.doorGap);
+  const inDoor = (t) => [Math.PI / 2, Math.PI * 1.5].some((d) => Math.abs(Math.atan2(Math.sin(t - d), Math.cos(t - d))) < gap);
+  const P = (t, y) => [buildingPos.x + Math.cos(t) * R, buildingPos.y + y, buildingPos.z + Math.sin(t) * R];
+  const out = [];
+  const per = Math.max(24, Math.round((Math.PI * 2 * R) / cfg.length));   // 每排几块砖
+  const rows = Math.max(1, Math.round((cfg.y[1] - cfg.y[0]) / cfg.course));
+  const h = (cfg.y[1] - cfg.y[0]) / rows;
+  for (let i = 0; i <= rows; i++) {      // 横线：一块砖一段
+    const y = cfg.y[0] + i * h;
+    for (let k = 0; k < per; k++) {
+      const t0 = (k / per) * Math.PI * 2, t1 = ((k + 1) / per) * Math.PI * 2;
+      if (inDoor(t0) || inDoor(t1)) continue;
+      out.push(...P(t0, y), ...P(t1, y));
+    }
+  }
+  for (let i = 0; i < rows; i++) {       // 竖线：砖缝，上下排错开半块
+    const y = cfg.y[0] + i * h;
+    for (let k = 0; k < per; k++) {
+      const t = ((k + (i % 2) * 0.5) / per) * Math.PI * 2;
+      if (inDoor(t)) continue;
+      out.push(...P(t, y), ...P(t, y + h));
     }
   }
   return out;
@@ -3108,6 +3192,16 @@ function windowCenter(ang, out) {
   return out.set(buildingPos.x + Math.cos(ang) * r, buildingPos.y + (y0 + y1) / 2, buildingPos.z + Math.sin(ang) * r);
 }
 // 钉上去：正面朝外，稍微歪一点点
+// 检查用（快捷键 P，以后去掉）：不放动画，直接变成"全部拼好、两块木板钉上、屋顶和楼脚下都长了青苔和草"
+function showFinished() {
+  carpark.revealAll();
+  fragments[fragments.length - 1].start = now() - 100;   // 楼直接出现（不慢慢淡入）
+  const C0 = new THREE.Vector3(0, 0, 0);                       // 按起点那边选窗、长青苔
+  if (plank.mesh) { plank.done = true; plank.ang = windowFacing(C0); nailBoard(plank.mesh, plank.ang); }
+  if (hist.mesh) { hist.done = true; hist.ang = windowFacing(C0, plank.mesh ? [plank.ang] : []); nailBoard(hist.mesh, hist.ang); }
+  if (!growth.items.length) for (let i = 0; i < 4; i++) spawnGrowth(); // 屋顶 2 次 + 楼脚下 2 次
+  for (const g of growth.items) g.start = now() - 60;          // 直接长好
+}
 function nailBoard(mesh, ang) {
   windowCenter(ang, mesh.position);
   mesh.rotation.set(0, 0, 0);
@@ -3508,10 +3602,10 @@ const glowGroup = new THREE.Group();
     place(add(new THREE.PlaneGeometry(w, h), fillMat, 999), R - 0.1);               // 洞里发亮（在楼的白线下面）
     place(add(new THREE.PlaneGeometry(w * 2.4, h * 1.6), haloMat, 1002), R + 0.4);  // 洞外的散光
   };
-  for (const deg of CONFIG.plank.windows) opening(deg, 17.5, ...CONFIG.plank.windowY);   // 上面一圈窗
+  for (const deg of CONFIG.plank.windows) opening(deg, 12, ...CONFIG.plank.windowY);     // 一圈落地窗（每 12° 一块）
   for (const deg of g.doors) {                                                         // 门：上下都是长洞
-    opening(deg, 10, ...CONFIG.plank.windowY);
-    opening(deg, 10, ...g.doorY);
+    opening(deg, 12, ...CONFIG.plank.windowY);
+    opening(deg, 12, ...g.doorY);
   }
   add(new THREE.CylinderGeometry(R - 0.3, R - 0.3, g.height, 72, 1, true).translate(0, g.height / 2, 0), innerMat, 998); // 内壁
   add(new THREE.PlaneGeometry(2 * (R - 0.3), 2 * (R - 0.3)).rotateX(-Math.PI / 2).translate(0, 0.05, 0), floorMat, 998); // 楼里的地面
@@ -6125,6 +6219,7 @@ window.addEventListener("keydown", (e) => {
   if (k === "0" && !cine) { lift.done = false; startLift(); } // 电梯（不用等到 60%）
   if (k === "9" && !cine) startGlow();                       // 地底下冒光（= 点到第 2 下路灯）
   if (k === "7" && !cine) startPlank();                     // 木板（不用等第一次点不动点；再按 = 换到你这边的窗）
+  if (k === "p" && !cine) showFinished();                   // 检查用（以后去掉）：一下子变成全部拼好 + 两块木板 + 青苔和草
   if (e.key === "Escape") tripReturn(false);                 // 月亮之旅：直接回街上（没有碎片）
 });
 
